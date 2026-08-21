@@ -198,4 +198,3 @@ Internal Use Only
 
 For the GitHub landing page, I'd pair that README with this short description:
 
-> **Microsoft 365 reporting and analytics platform powered by Microsoft Graph, providing dashboards, automation, adoption insights, licensing optimization, and executive reporting.**
