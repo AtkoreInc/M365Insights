@@ -1,5 +1,3 @@
-Absolutely. For a repo that you intend to hand to Tom and have Cowork build from, I'd make the README read like a real product vision document rather than a developer placeholder.
-
 README.md
 # M365 Insights Portal
 
