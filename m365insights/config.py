@@ -8,6 +8,13 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
+
+try:  # Load .env for local development. Optional in deployed environments,
+    from dotenv import load_dotenv  # where configuration comes from the host.
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+except ImportError:  # pragma: no cover
+    pass
 
 
 def _list(name: str) -> list[str]:
