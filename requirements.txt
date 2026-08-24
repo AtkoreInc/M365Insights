@@ -1,0 +1,11 @@
+# ADR-0002: pinned dependencies with a documented upgrade cadence.
+Flask==3.0.3
+msal==1.31.0
+requests==2.32.3
+openpyxl==3.1.5
+reportlab==4.2.5
+pandas==2.2.3
+
+# Production WSGI server (ADR-0002: the Flask dev server is not permitted
+# outside development).
+waitress==3.0.1

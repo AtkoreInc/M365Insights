@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}{{ definition.title }}{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap mb-3">
+  <div>
+    <h1 class="h3 mb-1">{{ definition.title }}</h1>
+    <p class="text-muted mb-0">{{ definition.description }}</p>
+  </div>
+  {% if definition.exportable %}
+  <div class="btn-group">
+    <a class="btn btn-outline-secondary btn-sm"
+       href="{{ url_for('portal.report_export', module=definition.module, key=definition.key, fmt='csv', period=freshness.reporting_period) }}">CSV</a>
+    <a class="btn btn-outline-secondary btn-sm"
+       href="{{ url_for('portal.report_export', module=definition.module, key=definition.key, fmt='xlsx', period=freshness.reporting_period) }}">Excel</a>
+    <a class="btn btn-outline-secondary btn-sm"
+       href="{{ url_for('portal.report_export', module=definition.module, key=definition.key, fmt='pdf', period=freshness.reporting_period) }}">PDF</a>
+  </div>
+  {% endif %}
+</div>
+
+{# ADR-0006: freshness is always visible; ADR-0003 restatement means recent
+   periods are provisional. #}
+<div class="d-flex gap-2 flex-wrap mb-3 small">
+  <span class="badge bg-secondary">Period: {{ freshness.reporting_period or 'n/a' }}</span>
+  <span class="badge bg-secondary">Collected: {{ freshness.collected_utc or 'never' }}</span>
+  {% if freshness.provisional %}
+    <span class="badge bg-warning text-dark" title="Microsoft restates recent reporting periods">Provisional</span>
+  {% endif %}
+  {% if freshness.stale %}
+    <span class="badge bg-danger">Data may be stale</span>
+  {% endif %}
+  {% if freshness.pseudonymized %}
+    <span class="badge bg-info text-dark"
+          title="Tenant report privacy settings conceal user identifiers">Pseudonymized by tenant policy</span>
+  {% endif %}
+</div>
+
+{% if kpis %}
+<div class="row g-3 mb-4">
+  {% for kpi in kpis %}
+  <div class="col-6 col-lg-3">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small text-uppercase">{{ kpi.label }}</div>
+        <div class="display-6 fw-semibold">{{ kpi.value }}</div>
+        {% if kpi.delta is not none %}
+          <div class="small {% if kpi.delta >= 0 %}text-success{% else %}text-danger{% endif %}">
+            {{ '▲' if kpi.delta >= 0 else '▼' }} {{ kpi.delta }}% vs prior period
+          </div>
+        {% else %}
+          <div class="small text-muted">No prior period</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if chart and definition.visualization != 'table' %}
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <canvas id="reportChart" height="90"></canvas>
+  </div>
+</div>
+{% endif %}
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm table-striped mb-0">
+      <thead class="table-dark">
+        <tr>{% for column in definition.columns %}<th>{{ column.label }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          {% for column in definition.columns %}
+            <td>
+              {% if column.kind == 'percent' and row[column.key] is not none %}
+                {{ '%.1f'|format(row[column.key] * 100) }}%
+              {% else %}
+                {{ row[column.key] if row[column.key] is not none else '—' }}
+              {% endif %}
+            </td>
+          {% endfor %}
+        </tr>
+        {% else %}
+        <tr><td colspan="{{ definition.columns|length }}" class="text-center text-muted py-4">
+          No data for this period.
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if chart and definition.visualization != 'table' %}
+<script id="chart-data" type="application/json">{{ chart|tojson }}</script>
+<script>
+  (function () {
+    const cfg = JSON.parse(document.getElementById('chart-data').textContent);
+    const kind = {{ definition.visualization|tojson }};
+    const typeMap = {trend_line: 'line', bar: 'bar', stacked_bar: 'bar', donut: 'doughnut'};
+    const palette = ['#1F3864', '#2E75B6', '#9DC3E6', '#BFBFBF', '#7F7F7F'];
+    new Chart(document.getElementById('reportChart'), {
+      type: typeMap[kind] || 'line',
+      data: {
+        labels: cfg.labels,
+        datasets: cfg.series.map((s, i) => ({
+          label: s.label,
+          data: s.data,
+          borderColor: palette[i % palette.length],
+          backgroundColor: palette[i % palette.length],
+          fill: false,
+          tension: 0.3
+        }))
+      },
+      options: {
+        responsive: true,
+        scales: kind === 'donut' ? {} : {
+          y: {beginAtZero: true, stacked: kind === 'stacked_bar'},
+          x: {stacked: kind === 'stacked_bar'}
+        }
+      }
+    });
+  })();
+</script>
+{% endif %}
+{% endblock %}

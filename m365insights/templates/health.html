@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Collection Health{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Collection Health</h1>
+
+{% if problems %}
+<div class="alert alert-warning">
+  <strong>Configuration problems</strong>
+  <ul class="mb-0">{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+</div>
+{% else %}
+<div class="alert alert-success mb-4">Configuration is complete.</div>
+{% endif %}
+
+<h2 class="h5 mt-4">Registered jobs</h2>
+<div class="card shadow-sm mb-4">
+  <table class="table table-sm mb-0">
+    <thead class="table-dark"><tr><th>Job</th><th>Type</th><th>Interval (min)</th><th>Depends on</th></tr></thead>
+    <tbody>
+      {% for job in registered_jobs %}
+      <tr><td>{{ job.name }}</td><td>{{ job.job_type }}</td><td>{{ job.interval_minutes }}</td>
+          <td>{{ job.depends_on|join(', ') or '—' }}</td></tr>
+      {% else %}
+      <tr><td colspan="4" class="text-muted text-center py-3">No jobs registered.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2 class="h5">Recent collection runs</h2>
+<div class="card shadow-sm mb-4">
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead class="table-dark">
+        <tr><th>Started</th><th>Module</th><th>Dataset</th><th>Period</th>
+            <th>Version</th><th>Rows</th><th>Outcome</th><th>Detail</th></tr>
+      </thead>
+      <tbody>
+        {% for run in runs %}
+        <tr>
+          <td class="text-nowrap">{{ run.started_utc }}</td>
+          <td>{{ run.module }}</td><td>{{ run.dataset }}</td><td>{{ run.period or '—' }}</td>
+          <td><span class="badge {% if run.graph_version == 'beta' %}bg-warning text-dark{% else %}bg-light text-dark{% endif %}">{{ run.graph_version }}</span></td>
+          <td>{{ run.row_count }}</td>
+          <td><span class="badge {% if run.outcome == 'success' %}bg-success{% elif run.outcome == 'failed' %}bg-danger{% else %}bg-secondary{% endif %}">{{ run.outcome }}</span></td>
+          <td class="small text-muted">
+            {% if run.pseudonymized %}<span class="badge bg-info text-dark">pseudonymized</span>{% endif %}
+            {{ run.error_message or '' }}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-muted text-center py-3">No collection runs recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2 class="h5">Recent job runs</h2>
+<div class="card shadow-sm">
+  <table class="table table-sm mb-0">
+    <thead class="table-dark"><tr><th>Started</th><th>Job</th><th>Type</th><th>Outcome</th><th>Detail</th></tr></thead>
+    <tbody>
+      {% for job in jobs %}
+      <tr><td class="text-nowrap">{{ job.started_utc }}</td><td>{{ job.job_name }}</td>
+          <td>{{ job.job_type }}</td>
+          <td><span class="badge {% if job.outcome == 'success' %}bg-success{% elif job.outcome == 'failed' %}bg-danger{% else %}bg-secondary{% endif %}">{{ job.outcome }}</span></td>
+          <td class="small text-muted">{{ job.detail or '' }}</td></tr>
+      {% else %}
+      <tr><td colspan="5" class="text-muted text-center py-3">No job runs recorded.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
