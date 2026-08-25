@@ -11,6 +11,8 @@ from flask import Flask
 
 from .config import Config
 from .platform.auth.identity import CollectionIdentity, PortalIdentity
+from .platform.distribution.mailer import Mailer
+from .platform.distribution.service import DistributionService
 from .platform.graph.client import GraphClient
 from .platform.graph.collector import CollectorService
 from .platform.modules.registry import discover
@@ -40,7 +42,32 @@ def create_app(config: Config | None = None) -> Flask:
     db.migrate()
     app.config["DATABASE"] = db
 
-    app.config["REPORT_ENGINE"] = ReportEngine(db, relook_days=config.relook_days)
+    report_engine = ReportEngine(db, relook_days=config.relook_days)
+    app.config["REPORT_ENGINE"] = report_engine
+
+    # Distribution (ADR-0006). Absent SMTP configuration the portal runs
+    # normally with email disabled rather than failing to start.
+    if config.email_configured:
+        mailer = Mailer(
+            host=config.smtp_host, port=config.smtp_port,
+            from_address=config.smtp_from,
+            from_display_name=config.smtp_from_name,
+            use_tls=config.smtp_use_tls, require_tls=config.smtp_require_tls,
+            username=config.smtp_username, password=config.smtp_password,
+            max_attachment_mb=config.max_attachment_mb,
+        )
+        app.config["MAILER"] = mailer
+        app.config["DISTRIBUTION_SERVICE"] = DistributionService(
+            db, report_engine, mailer,
+            portal_base_url=config.portal_base_url,
+            allowed_domains=config.allowed_recipient_domains,
+            allow_detail_to_free_text=config.allow_detail_email,
+            timezone_name=config.schedule_timezone,
+        )
+    else:
+        log.warning("SMTP is not configured; email delivery is disabled")
+        app.config["MAILER"] = None
+        app.config["DISTRIBUTION_SERVICE"] = None
 
     if not config.demo_mode:
         app.config["PORTAL_IDENTITY"] = PortalIdentity(
@@ -62,15 +89,30 @@ def create_app(config: Config | None = None) -> Flask:
 
     # --- Core blueprints ---
     from .platform.auth.views import bp as auth_bp
+    from .platform.distribution.views import bp as distribution_bp
     from .platform.reporting.views import bp as portal_bp
 
     app.register_blueprint(auth_bp, url_prefix="/auth")
     app.register_blueprint(portal_bp)
+    app.register_blueprint(distribution_bp)
 
     # --- Report modules ---
     discover(app)
 
-    if config.scheduler_enabled and not config.demo_mode:
+    # The distribution job runs hourly and sends only what is due, so each
+    # subscription's configured hour is honoured without a per-subscription job.
+    distribution = app.config.get("DISTRIBUTION_SERVICE")
+    if distribution:
+        from .platform.scheduler.scheduler import JobDefinition
+
+        scheduler.register(JobDefinition(
+            name="platform.distribution",
+            job_type="distribution",
+            func=distribution.run_due_subscriptions,
+            interval_minutes=60,
+        ))
+
+    if config.scheduler_enabled:
         scheduler.start()
 
     return app

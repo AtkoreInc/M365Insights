@@ -55,6 +55,30 @@ class Config:
     analyst_groups: list[str] = field(default_factory=lambda: _list("ANALYST_GROUPS"))
     admin_groups: list[str] = field(default_factory=lambda: _list("ADMIN_GROUPS"))
 
+    # --- Email distribution (ADR-0006) ---
+    smtp_host: str = field(default_factory=lambda: os.environ.get("SMTP_HOST", ""))
+    smtp_port: int = field(default_factory=lambda: int(os.environ.get("SMTP_PORT", "25")))
+    smtp_from: str = field(default_factory=lambda: os.environ.get("SMTP_FROM", ""))
+    smtp_from_name: str = field(
+        default_factory=lambda: os.environ.get("SMTP_FROM_NAME", "M365 Insights Portal"))
+    smtp_use_tls: bool = field(
+        default_factory=lambda: os.environ.get("SMTP_USE_TLS", "false").lower() == "true")
+    smtp_require_tls: bool = field(
+        default_factory=lambda: os.environ.get("SMTP_REQUIRE_TLS", "false").lower() == "true")
+    smtp_username: str = field(default_factory=lambda: os.environ.get("SMTP_USERNAME", ""))
+    smtp_password: str = field(default_factory=lambda: os.environ.get("SMTP_PASSWORD", ""))
+    max_attachment_mb: int = field(
+        default_factory=lambda: int(os.environ.get("MAX_ATTACHMENT_MB", "10")))
+    portal_base_url: str = field(
+        default_factory=lambda: os.environ.get("PORTAL_BASE_URL", ""))
+    # Reporting data names employees, so it must not leave approved domains.
+    allowed_recipient_domains: list[str] = field(
+        default_factory=lambda: _list("ALLOWED_RECIPIENT_DOMAINS") or ["atkore.com"])
+    # Per-user detail reports are blocked from free-text email unless this is
+    # explicitly enabled with Security and Compliance approval (ADR-0004).
+    allow_detail_email: bool = field(
+        default_factory=lambda: os.environ.get("ALLOW_DETAIL_EMAIL", "false").lower() == "true")
+
     # Platform behaviour
     schedule_timezone: str = field(
         default_factory=lambda: os.environ.get("SCHEDULE_TIMEZONE", "America/Chicago"))
@@ -65,11 +89,23 @@ class Config:
     demo_mode: bool = field(
         default_factory=lambda: os.environ.get("DEMO_MODE", "false").lower() == "true")
 
+    @property
+    def email_configured(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from)
+
     def validate(self) -> list[str]:
         """Returns a list of configuration problems. Empty means ready."""
         problems: list[str] = []
         if not self.secret_key:
             problems.append("SECRET_KEY is not set")
+        if not self.smtp_host:
+            problems.append("SMTP_HOST is not set; email delivery is disabled")
+        if self.smtp_host and not self.smtp_from:
+            problems.append("SMTP_FROM is not set; email delivery is disabled")
+        if self.email_configured and not self.portal_base_url:
+            problems.append(
+                "PORTAL_BASE_URL is not set; emailed reports will not include "
+                "a link back to the portal")
         if self.demo_mode:
             return problems
         if not self.tenant_id:

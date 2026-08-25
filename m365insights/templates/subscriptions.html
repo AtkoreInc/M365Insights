@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Scheduled reports{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Scheduled reports</h1>
+
+{% if not configured %}
+  <div class="alert alert-warning">Email delivery is not configured.
+    See the Health page for what is missing.</div>
+{% endif %}
+
+<div class="card shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold">New subscription</div>
+  <form method="post" action="{{ url_for('distribution.create_subscription') }}">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label" for="report_name">Report</label>
+          <select class="form-select" id="report_name" name="report_name" required>
+            {% for report in reports %}
+              <option value="{{ report.module }}.{{ report.key }}">{{ report.title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="recipients">Recipients</label>
+          <input class="form-control" id="recipients" name="recipients"
+                 placeholder="name@atkore.com, another@atkore.com" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="format">Format</label>
+          <select class="form-select" id="format" name="format">
+            {% for fmt in formats %}<option value="{{ fmt }}"
+              {% if fmt == 'pdf' %}selected{% endif %}>{{ fmt|upper }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="cadence">Cadence</label>
+          <select class="form-select" id="cadence" name="cadence">
+            {% for cadence in cadences %}<option value="{{ cadence }}"
+              {% if cadence == 'weekly' %}selected{% endif %}>{{ cadence|title }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="hour_local">Hour</label>
+          <select class="form-select" id="hour_local" name="hour_local">
+            {% for hour in range(24) %}<option value="{{ hour }}"
+              {% if hour == 7 %}selected{% endif %}>{{ '%02d:00'|format(hour) }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="day_of_week">Day (weekly)</label>
+          <select class="form-select" id="day_of_week" name="day_of_week">
+            <option value="">—</option>
+            {% for value, label in weekdays %}<option value="{{ value }}"
+              {% if value == 0 %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="delivery_mode">Delivery</label>
+          <select class="form-select" id="delivery_mode" name="delivery_mode">
+            <option value="attachment">Attach the file</option>
+            <option value="link">Link to the portal</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-text mt-2">
+        Times are in the portal's configured business time zone. Monthly
+        subscriptions send on day 1 unless a day of month is set.
+      </div>
+    </div>
+    <div class="card-footer bg-white">
+      <button class="btn btn-primary" type="submit">Create subscription</button>
+    </div>
+  </form>
+</div>
+
+<h2 class="h5">Active subscriptions</h2>
+<div class="card shadow-sm mb-4">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-dark">
+        <tr><th>Report</th><th>Recipients</th><th>Format</th><th>Schedule</th>
+            <th>Owner</th><th>Last sent</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for item in subscriptions %}
+        <tr>
+          <td>{{ item.report_name }}</td>
+          <td class="small">{{ item.recipients }}</td>
+          <td><span class="badge bg-light text-dark">{{ item.export_format|upper }}</span></td>
+          <td class="small">{{ item.cadence|title }} at {{ '%02d:00'|format(item.hour_local) }}</td>
+          <td class="small">{{ item.owner_name or item.owner_email }}</td>
+          <td class="small">{{ item.last_sent_utc or '—' }}
+            {% if item.last_outcome %}
+              <span class="badge {% if item.last_outcome == 'success' %}bg-success{% else %}bg-danger{% endif %}">{{ item.last_outcome }}</span>
+            {% endif %}
+          </td>
+          <td>{% if item.enabled %}<span class="badge bg-success">Active</span>
+              {% else %}<span class="badge bg-secondary">Paused</span>{% endif %}</td>
+          <td class="text-nowrap">
+            <form method="post" class="d-inline"
+                  action="{{ url_for('distribution.subscription_action', subscription_id=item.id, action='test') }}">
+              <button class="btn btn-outline-secondary btn-sm">Test</button></form>
+            <form method="post" class="d-inline"
+                  action="{{ url_for('distribution.subscription_action', subscription_id=item.id, action='disable' if item.enabled else 'enable') }}">
+              <button class="btn btn-outline-secondary btn-sm">{{ 'Pause' if item.enabled else 'Resume' }}</button></form>
+            <form method="post" class="d-inline"
+                  action="{{ url_for('distribution.subscription_action', subscription_id=item.id, action='delete') }}"
+                  onsubmit="return confirm('Delete this subscription?')">
+              <button class="btn btn-outline-danger btn-sm">Delete</button></form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-muted text-center py-4">No subscriptions yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2 class="h5">Recent deliveries</h2>
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead class="table-dark">
+        <tr><th>Sent</th><th>Report</th><th>Period</th><th>Format</th>
+            <th>Recipients</th><th>Trigger</th><th>By</th><th>Outcome</th><th>Detail</th></tr>
+      </thead>
+      <tbody>
+        {% for entry in recent %}
+        <tr>
+          <td class="text-nowrap small">{{ entry.sent_utc }}</td>
+          <td class="small">{{ entry.report_name }}</td>
+          <td class="small">{{ entry.reporting_period or '—' }}</td>
+          <td class="small">{{ entry.export_format|upper }}</td>
+          <td class="small">{{ entry.recipient_count }}</td>
+          <td><span class="badge bg-light text-dark">{{ entry.trigger_type }}</span></td>
+          <td class="small">{{ entry.actor_email or '—' }}</td>
+          <td><span class="badge {% if entry.outcome == 'success' %}bg-success{% elif entry.outcome == 'failed' %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ entry.outcome }}</span></td>
+          <td class="small text-muted">{{ entry.detail or '' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-muted text-center py-4">No deliveries recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

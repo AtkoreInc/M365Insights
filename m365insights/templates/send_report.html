@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Email {{ definition.title }}{% endblock %}
+{% block content %}
+<div class="row">
+  <div class="col-lg-7">
+    <h1 class="h3 mb-1">Email report</h1>
+    <p class="text-muted">{{ definition.title }}</p>
+
+    {% if blocked %}
+      <div class="alert alert-warning">
+        <strong>This report cannot be emailed.</strong>
+        <ul class="mb-0">{% for reason in blocked %}<li>{{ reason }}</li>{% endfor %}</ul>
+      </div>
+    {% else %}
+    <form method="post" class="card shadow-sm">
+      <div class="card-body">
+        <div class="mb-3">
+          <label class="form-label" for="recipients">Recipients</label>
+          <textarea class="form-control" id="recipients" name="recipients" rows="3"
+                    placeholder="name@atkore.com, another@atkore.com" required></textarea>
+          <div class="form-text">
+            Separate with commas, semicolons or new lines.
+            {% if allowed_domains %}
+              Approved domains: {{ allowed_domains|join(', ') }}.
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label" for="format">Format</label>
+          <select class="form-select" id="format" name="format">
+            {% for fmt in formats %}
+              <option value="{{ fmt }}" {% if fmt == 'pdf' %}selected{% endif %}>
+                {{ fmt|upper }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label" for="note">Message <span class="text-muted">(optional)</span></label>
+          <textarea class="form-control" id="note" name="note" rows="2"
+                    placeholder="Added to the top of the email."></textarea>
+        </div>
+      </div>
+      <div class="card-footer bg-white">
+        <button class="btn btn-primary" type="submit">Send now</button>
+        <a class="btn btn-link"
+           href="{{ url_for('portal.report', module=definition.module, key=definition.key) }}">Cancel</a>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card shadow-sm bg-white">
+      <div class="card-body small text-muted">
+        <h2 class="h6 text-dark">What gets sent</h2>
+        <p class="mb-2">The recipient receives the report with its KPI summary,
+           the reporting period, and when the data was collected.</p>
+        <p class="mb-0">Every send is logged with the report, recipients and
+           who triggered it.</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
