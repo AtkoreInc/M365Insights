@@ -22,9 +22,17 @@ def _role() -> Role:
 
 
 @bp.route("/")
-@requires_role(Role.VIEWER)
 def index():
+    """Root must answer 200 quickly: the deployment gateway health-checks it
+    after every deploy, and a redirect to the sign-in page would fail that
+    check. Unauthenticated callers get a landing page that exposes no data."""
+    if not session.get("user"):
+        return render_template("landing.html"), 200
+
     role = _role()
+    if role < Role.VIEWER:
+        return render_template("landing.html", denied=True), 200
+
     return render_template(
         "index.html",
         modules=module_registry.all(),

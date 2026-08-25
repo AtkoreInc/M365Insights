@@ -53,7 +53,7 @@ def build_rows(period: str, run_id: int, users: int, adoption: float) -> list[di
 
 def main(days: int = 30, users: int = 250) -> None:
     config = Config()
-    db = Database(config.database_path)
+    db = Database(config.resolved_database_path)
     db.migrate()
     runs = RunRepository(db)
     snapshots = SnapshotRepository(db, TABLE)
@@ -72,7 +72,7 @@ def main(days: int = 30, users: int = 250) -> None:
 
     detail = aggregation.rebuild(db)
     print(f"Seeded {total} synthetic rows across {days} periods. {detail}")
-    print(f"Database: {config.database_path}")
+    print(f"Database: {config.resolved_database_path}")
 
 
 if __name__ == "__main__":

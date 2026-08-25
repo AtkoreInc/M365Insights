@@ -46,6 +46,23 @@ identity reads tenant-wide activity data (ADR-0004).
 
 ---
 
+## Deploying
+
+The portal is deployed to Windows Server via iVistaar, served under
+`/apps/<slug>/` rather than at the site root. Entrypoint is `app:app`.
+
+See **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** for the full procedure,
+including two prerequisites the network team must confirm first: outbound
+HTTPS to Microsoft Graph, and TLS on the gateway so the OAuth redirect URI can
+be registered (Entra ID rejects non-https redirect URIs).
+
+Before the first deploy, vendor the front-end assets from a machine with
+internet access - the server has none:
+
+```
+python scripts/fetch_vendor.py
+```
+
 ## Running locally
 
 ### Without Entra ID (demo mode)

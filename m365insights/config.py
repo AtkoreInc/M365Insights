@@ -22,12 +22,31 @@ def _list(name: str) -> list[str]:
     return [v.strip() for v in raw.split(",") if v.strip()]
 
 
+VENDOR_ASSETS = ("bootstrap.min.css", "bootstrap.bundle.min.js",
+                 "chart.umd.min.js")
+
+
+def missing_vendor_assets() -> list[str]:
+    """The deployment server has no internet access, so these are served
+    locally. Absent files mean unstyled pages and no charts."""
+    vendor_dir = Path(__file__).resolve().parent / "static" / "vendor"
+    return [name for name in VENDOR_ASSETS if not (vendor_dir / name).is_file()]
+
+
 @dataclass
 class Config:
     secret_key: str = field(default_factory=lambda: os.environ.get("SECRET_KEY", ""))
     database_path: str = field(
         default_factory=lambda: os.environ.get("DATABASE_PATH", "data/m365insights.db")
     )
+    # Served under a path prefix by the deployment gateway. Usually detected
+    # from the proxy headers; set explicitly only if the gateway sends none.
+    url_prefix: str = field(default_factory=lambda: os.environ.get("URL_PREFIX", ""))
+    # False for plain-http intranet deployments, or the browser withholds the
+    # session cookie and sign-in loops.
+    session_cookie_secure: bool = field(
+        default_factory=lambda: os.environ.get(
+            "SESSION_COOKIE_SECURE", "false").lower() == "true")
 
     tenant_id: str = field(default_factory=lambda: os.environ.get("TENANT_ID", ""))
 
@@ -93,6 +112,15 @@ class Config:
     def email_configured(self) -> bool:
         return bool(self.smtp_host and self.smtp_from)
 
+    @property
+    def resolved_database_path(self) -> str:
+        """Relative paths resolve against the app folder, never the process
+        working directory, so data is always written inside the app."""
+        path = Path(self.database_path)
+        if path.is_absolute():
+            return str(path)
+        return str((Path(__file__).resolve().parents[1] / path).resolve())
+
     def validate(self) -> list[str]:
         """Returns a list of configuration problems. Empty means ready."""
         problems: list[str] = []
@@ -102,6 +130,13 @@ class Config:
             problems.append("SMTP_HOST is not set; email delivery is disabled")
         if self.smtp_host and not self.smtp_from:
             problems.append("SMTP_FROM is not set; email delivery is disabled")
+        missing = missing_vendor_assets()
+        if missing:
+            problems.append(
+                "Front-end assets are missing from static/vendor ("
+                + ", ".join(missing)
+                + "). Run: python scripts/fetch_vendor.py from a machine with "
+                  "internet access, or pages will render unstyled.")
         if self.email_configured and not self.portal_base_url:
             problems.append(
                 "PORTAL_BASE_URL is not set; emailed reports will not include "

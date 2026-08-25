@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M365 Insights Portal</title>
+  <link href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/portal.css') }}" rel="stylesheet">
+</head>
+<body class="bg-light">
+<div class="container" style="max-width:520px;margin-top:12vh;">
+  <div class="card shadow-sm">
+    <div class="card-body text-center p-5">
+      <h1 class="h4 mb-3" style="color:#1F3864;">M365 Insights Portal</h1>
+      {% if denied %}
+        <p class="text-muted">Your account is signed in but has not been granted
+           access to any reports. Contact Infrastructure Operations to request access.</p>
+        <a class="btn btn-outline-secondary" href="{{ url_for('auth.logout') }}">Sign out</a>
+      {% else %}
+        <p class="text-muted mb-4">Microsoft 365 operational and adoption reporting
+           for Atkore International.</p>
+        <a class="btn btn-primary" href="{{ url_for('auth.login') }}">Sign in</a>
+      {% endif %}
+    </div>
+  </div>
+  <p class="text-center text-muted small mt-3">Infrastructure Operations</p>
+</div>
+</body>
+</html>

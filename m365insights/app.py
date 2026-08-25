@@ -6,6 +6,7 @@ once here, and each report domain registers as a Blueprint against them.
 from __future__ import annotations
 
 import logging
+import sys
 
 from flask import Flask
 
@@ -19,26 +20,46 @@ from .platform.modules.registry import discover
 from .platform.reporting.engine import ReportEngine
 from .platform.scheduler.scheduler import Scheduler
 from .platform.storage.db import Database
+from .platform.wsgi import PrefixMiddleware
 
 log = logging.getLogger(__name__)
 
 
+def _configure_logging() -> None:
+    """Log to stdout/stderr only. A fixed log file would keep a handle open
+    and cause file-lock errors when the app is redeployed."""
+    if logging.getLogger().handlers:
+        return
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(logging.Formatter(
+        "%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
+    logging.getLogger().addHandler(handler)
+    logging.getLogger().setLevel(logging.INFO)
+
+
 def create_app(config: Config | None = None) -> Flask:
+    _configure_logging()
     config = config or Config()
     app = Flask(__name__)
     app.secret_key = config.secret_key or "dev-only-not-for-production"
     app.config["APP_CONFIG"] = config
 
     # Session hardening (ADR-0004: short-lived, server-side session cookie).
+    # SESSION_COOKIE_SECURE must be false when the portal is reached over
+    # plain http (an intranet deployment without TLS), otherwise the browser
+    # withholds the session cookie and sign-in silently loops.
     app.config.update(
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
-        SESSION_COOKIE_SECURE=not config.demo_mode,
+        SESSION_COOKIE_SECURE=config.session_cookie_secure,
         PERMANENT_SESSION_LIFETIME=60 * 60 * 8,
     )
 
+    # Served under /apps/<slug>/ by the deployment gateway, not at the root.
+    app.wsgi_app = PrefixMiddleware(app.wsgi_app, config.url_prefix)
+
     # --- Shared platform services (ADR-0001 "Build Once, Reuse Often") ---
-    db = Database(config.database_path)
+    db = Database(config.resolved_database_path)
     db.migrate()
     app.config["DATABASE"] = db
 
