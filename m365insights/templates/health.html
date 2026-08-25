@@ -12,6 +12,32 @@
 <div class="alert alert-success mb-4">Configuration is complete.</div>
 {% endif %}
 
+<h2 class="h5 mt-4">Email delivery</h2>
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    {% if smtp %}
+      <div class="row small">
+        <div class="col-md-3"><span class="text-muted">Server</span><br>{{ smtp.host }}:{{ smtp.port }}</div>
+        <div class="col-md-3"><span class="text-muted">From</span><br>{{ smtp.from_address }}</div>
+        <div class="col-md-3"><span class="text-muted">Approved domains</span><br>{{ smtp.domains }}</div>
+        <div class="col-md-3"><span class="text-muted">Connectivity</span><br>
+          <span class="badge {% if smtp.ok %}bg-success{% else %}bg-danger{% endif %}">
+            {{ 'Reachable' if smtp.ok else 'Unreachable' }}</span>
+        </div>
+      </div>
+      <div class="small text-muted mt-2">{{ smtp.detail }}</div>
+      {% if smtp.detail_email_allowed %}
+        <div class="alert alert-warning mt-3 mb-0 small">
+          Per-user detail reports are currently permitted in email. This should
+          only be enabled with Security and Compliance approval.
+        </div>
+      {% endif %}
+    {% else %}
+      <span class="text-muted">Email delivery is not configured.</span>
+    {% endif %}
+  </div>
+</div>
+
 <h2 class="h5 mt-4">Registered jobs</h2>
 <div class="card shadow-sm mb-4">
   <table class="table table-sm mb-0">

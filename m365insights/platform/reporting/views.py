@@ -84,6 +84,20 @@ def health():
     """Collection health - a real deliverable that needs no Copilot data."""
     db = current_app.config["DATABASE"]
     scheduler = current_app.config.get("SCHEDULER")
+    config = current_app.config["APP_CONFIG"]
+
+    smtp = None
+    mailer = current_app.config.get("MAILER")
+    if mailer:
+        ok, detail = mailer.verify()
+        smtp = {
+            "host": mailer.host, "port": mailer.port,
+            "from_address": mailer.from_address,
+            "domains": ", ".join(config.allowed_recipient_domains) or "any",
+            "ok": ok, "detail": detail,
+            "detail_email_allowed": config.allow_detail_email,
+        }
+
     return render_template(
         "health.html",
         role=_role(),
@@ -91,7 +105,8 @@ def health():
         runs=RunRepository(db).recent(25),
         jobs=JobRunRepository(db).recent(25),
         registered_jobs=list(scheduler.jobs.values()) if scheduler else [],
-        problems=current_app.config["APP_CONFIG"].validate(),
+        problems=config.validate(),
+        smtp=smtp,
     )
 
 

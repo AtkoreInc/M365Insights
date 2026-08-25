@@ -8,13 +8,17 @@
     <p class="text-muted mb-0">{{ definition.description }}</p>
   </div>
   {% if definition.exportable %}
-  <div class="btn-group">
+  <div class="d-flex gap-2">
+    <a class="btn btn-primary btn-sm"
+       href="{{ url_for('distribution.send_now', module=definition.module, key=definition.key) }}">Email this report</a>
+    <div class="btn-group">
     <a class="btn btn-outline-secondary btn-sm"
        href="{{ url_for('portal.report_export', module=definition.module, key=definition.key, fmt='csv', period=freshness.reporting_period) }}">CSV</a>
     <a class="btn btn-outline-secondary btn-sm"
        href="{{ url_for('portal.report_export', module=definition.module, key=definition.key, fmt='xlsx', period=freshness.reporting_period) }}">Excel</a>
     <a class="btn btn-outline-secondary btn-sm"
        href="{{ url_for('portal.report_export', module=definition.module, key=definition.key, fmt='pdf', period=freshness.reporting_period) }}">PDF</a>
+    </div>
   </div>
   {% endif %}
 </div>
