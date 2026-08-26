@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import secrets
 
-from flask import (Blueprint, current_app, redirect, request, session, url_for)
+from flask import (Blueprint, current_app, redirect, render_template, request,
+                   session, url_for)
 
 from .roles import Role, RoleResolver
 
@@ -13,6 +14,22 @@ bp = Blueprint("auth", __name__)
 @bp.route("/login")
 def login():
     config = current_app.config["APP_CONFIG"]
+
+    # Fail here with something readable rather than sending an incomplete
+    # request to Microsoft, which answers with an opaque AADSTS code.
+    if not config.demo_mode:
+        missing = []
+        if not config.tenant_id:
+            missing.append("TENANT_ID")
+        if not config.portal_client_id:
+            missing.append("PORTAL_CLIENT_ID")
+        if not config.portal_client_secret:
+            missing.append("PORTAL_CLIENT_SECRET")
+        if not config.redirect_uri:
+            missing.append("REDIRECT_URI")
+        if missing:
+            return render_template("signin_error.html", missing=missing), 500
+
     if config.demo_mode:
         session["user"] = {"name": "Demo User", "email": "demo@localhost"}
         session["role"] = Role.ADMINISTRATOR.name
