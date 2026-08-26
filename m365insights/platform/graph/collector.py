@@ -99,6 +99,14 @@ class CollectorService:
             raw = client.get_report_csv(definition.graph_endpoint)
             rows = definition.parser(raw)
 
+            # Microsoft 365 usage reports carry their own refresh date, which
+            # is the date the data actually describes. Prefer it over the
+            # requested date so a period is keyed by the data it contains
+            # rather than by when collection happened to run.
+            reported = _reported_period(rows)
+            if reported:
+                target_period = reported
+
             collected = utcnow()
             for row in rows:
                 row["reporting_period"] = target_period
@@ -127,6 +135,15 @@ class CollectorService:
             target = (today - timedelta(days=offset)).isoformat()
             results.append(self.run(definition, period=target))
         return results
+
+
+def _reported_period(rows: Sequence[dict]) -> str | None:
+    """The report refresh date from the data, if the dataset carries one."""
+    for row in rows[:20]:
+        value = row.get("report_refresh_date")
+        if value:
+            return str(value)[:10]
+    return None
 
 
 def _default_period() -> str:

@@ -2,23 +2,37 @@
 
 ADR-0003: the module declares *what* to collect. The platform owns *how*.
 
-NOTE ON THE ENDPOINT
---------------------
-Microsoft's Copilot usage reporting endpoints are still evolving, and ADR-0003
-deliberately keeps endpoint paths in collector definitions rather than in the
-ADR itself. The endpoint and API version below must be validated against
-current Microsoft Graph documentation before first production run, and the
-graph_version updated to v1.0 once the endpoint is generally available.
+Endpoint verified against Microsoft Learn, copilotReportRoot:
+getMicrosoft365CopilotUsageUserDetail. Three details matter and are easy to
+get wrong:
+
+  1. The function lives under the `copilot/` segment - `copilot/reports/...`,
+     not `reports/...`. The latter returns a BadRequest naming the segment.
+  2. The default response format is JSON. CSV must be requested explicitly
+     with $format=text/csv.
+  3. `version` selects the report shape: v1 (default) or v2. v2 is a superset
+     adding prompt counts and agent activity.
+
+This API returns data only for users holding a Microsoft 365 Copilot licence.
+Unlicensed Copilot Chat usage is not exposed through the reports API at all,
+so the portal's figures describe licensed usage only.
 """
 from __future__ import annotations
 
 import csv
 import io
+import os
 from typing import Any
 
 from m365insights.platform.graph.collector import CollectorDefinition
 
 TABLE = "copilot_user_activity"
+
+# v1 by default: it is the documented default and the stable shape. Set
+# COPILOT_REPORT_VERSION=v2 for prompt counts and agent activity.
+REPORT_VERSION = os.environ.get("COPILOT_REPORT_VERSION", "v1").strip().lower()
+# v1 supports D7, D30, D90, D180, ALL. v2 supports D7, D28, D90, D180, ALL.
+REPORT_PERIOD = os.environ.get("COPILOT_REPORT_PERIOD", "D7").strip().upper()
 
 COLUMNS = (
     "reporting_period", "collected_utc", "run_id",
@@ -26,16 +40,25 @@ COLUMNS = (
     "last_activity_date", "teams_last_activity_date", "word_last_activity_date",
     "excel_last_activity_date", "powerpoint_last_activity_date",
     "outlook_last_activity_date", "onenote_last_activity_date",
-    "loop_last_activity_date", "is_licensed", "is_active",
+    "loop_last_activity_date", "copilot_chat_last_activity_date",
+    "report_period", "report_refresh_date",
+    "prompts_all_apps", "prompts_chat_work", "prompts_chat_web",
+    "active_usage_days", "chat_work_last_activity_date",
+    "chat_web_last_activity_date", "m365_copilot_last_activity_date",
+    "edge_last_activity_date", "agent_last_activity_date",
+    "is_licensed", "is_active",
 )
 
-# Maps normalized Graph CSV headers to our schema. Tolerant of Microsoft
-# renaming columns: unmapped headers are ignored rather than failing the run.
+# Graph CSV headers, normalised to lowercase alphanumerics, mapped to columns.
+# Unmapped headers are ignored rather than failing the run, so a Microsoft
+# column rename degrades gracefully instead of breaking collection.
 _FIELD_MAP = {
+    # --- v1 ---
+    "reportrefreshdate": "report_refresh_date",
     "userprincipalname": "user_principal_name",
     "displayname": "display_name",
-    "department": "department",
     "lastactivitydate": "last_activity_date",
+    "copilotchatlastactivitydate": "copilot_chat_last_activity_date",
     "microsoftteamscopilotlastactivitydate": "teams_last_activity_date",
     "wordcopilotlastactivitydate": "word_last_activity_date",
     "excelcopilotlastactivitydate": "excel_last_activity_date",
@@ -43,67 +66,119 @@ _FIELD_MAP = {
     "outlookcopilotlastactivitydate": "outlook_last_activity_date",
     "onenotecopilotlastactivitydate": "onenote_last_activity_date",
     "loopcopilotlastactivitydate": "loop_last_activity_date",
+    "reportperiod": "report_period",
+    # --- v2 additions ---
+    "promptssubmittedforallapps": "prompts_all_apps",
+    "promptssubmittedforcopilotchatwork": "prompts_chat_work",
+    "promptssubmittedforcopilotchatweb": "prompts_chat_web",
+    "activeusagedaysforallapps": "active_usage_days",
+    "copilotchatworklastactivitydate": "chat_work_last_activity_date",
+    "copilotchatweblastactivitydate": "chat_web_last_activity_date",
+    "microsoft365copilotlastactivitydate": "m365_copilot_last_activity_date",
+    "edgelastactivitydate": "edge_last_activity_date",
+    "copilotagentlastactivitydate": "agent_last_activity_date",
 }
 
-_APP_DATE_FIELDS = (
+# Any of these carrying a date means the user was active in the period.
+_ACTIVITY_FIELDS = (
+    "last_activity_date", "copilot_chat_last_activity_date",
     "teams_last_activity_date", "word_last_activity_date",
     "excel_last_activity_date", "powerpoint_last_activity_date",
     "outlook_last_activity_date", "onenote_last_activity_date",
-    "loop_last_activity_date",
+    "loop_last_activity_date", "chat_work_last_activity_date",
+    "chat_web_last_activity_date", "m365_copilot_last_activity_date",
+    "edge_last_activity_date", "agent_last_activity_date",
 )
+
+_INT_FIELDS = ("prompts_all_apps", "prompts_chat_work", "prompts_chat_web",
+               "active_usage_days")
 
 
 def _normalize(header: str) -> str:
-    return "".join(ch for ch in header.lower() if ch.isalnum())
+    return "".join(ch for ch in (header or "").lower() if ch.isalnum())
+
+
+def _to_int(value: Any) -> int | None:
+    if value in (None, ""):
+        return None
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
 
 
 def parse(raw: Any) -> list[dict]:
-    """Parse the Graph usage report CSV into schema rows."""
+    """Parse the usage report into schema rows. Accepts CSV or JSON."""
     if isinstance(raw, bytes):
-        raw = raw.decode("utf-8-sig")
-    if isinstance(raw, dict):  # JSON shape, if the endpoint returns one
-        records = raw.get("value", [])
-        reader = ({_normalize(k): v for k, v in rec.items()} for rec in records)
+        raw = raw.decode("utf-8-sig", "replace")
+
+    if isinstance(raw, dict):
+        records: list[dict] = [
+            {_normalize(k): v for k, v in record.items()}
+            for record in raw.get("value", [])
+        ]
     else:
-        text = raw.lstrip("\ufeff")
-        csv_reader = csv.DictReader(io.StringIO(text))
-        reader = (
-            {_normalize(k or ""): v for k, v in rec.items()} for rec in csv_reader
-        )
+        text = str(raw).lstrip("\ufeff").strip()
+        if text.startswith("{") or text.startswith("["):
+            # The endpoint defaults to JSON; handle it even though the
+            # collector requests CSV explicitly.
+            import json
+
+            payload = json.loads(text)
+            values = payload.get("value", []) if isinstance(payload, dict) else payload
+            records = [{_normalize(k): v for k, v in item.items()} for item in values]
+        else:
+            reader = csv.DictReader(io.StringIO(text))
+            records = [
+                {_normalize(k): v for k, v in record.items()} for record in reader
+            ]
 
     rows: list[dict] = []
-    for record in reader:
-        row: dict[str, Any] = {c: None for c in COLUMNS}
-        for source_key, target in _FIELD_MAP.items():
-            if source_key in record:
-                row[target] = (record[source_key] or "").strip() or None
+    for record in records:
+        row: dict[str, Any] = {column: None for column in COLUMNS}
+        for source, target in _FIELD_MAP.items():
+            if source in record:
+                value = record[source]
+                value = value.strip() if isinstance(value, str) else value
+                row[target] = value if value not in ("", None) else None
+
+        for field in _INT_FIELDS:
+            row[field] = _to_int(row[field])
 
         upn = row.get("user_principal_name")
         row["user_key"] = upn or row.get("display_name") or ""
         if not row["user_key"]:
-            continue  # a row with no identifier is unusable
+            continue
 
-        # A user is licensed if they appear in the Copilot usage report at all;
-        # active if any Copilot surface shows activity in the period.
+        # Presence in this report means the user holds a Copilot licence:
+        # the API returns licensed users only.
         row["is_licensed"] = 1
-        row["is_active"] = 1 if any(row.get(f) for f in _APP_DATE_FIELDS) \
-            or bool(row.get("last_activity_date")) else 0
+        row["is_active"] = 1 if any(row.get(f) for f in _ACTIVITY_FIELDS) else 0
         rows.append(row)
     return rows
+
+
+def _endpoint() -> str:
+    """The `copilot/` segment is required, and CSV must be requested."""
+    return (
+        f"copilot/reports/getMicrosoft365CopilotUsageUserDetail"
+        f"(period='{REPORT_PERIOD}', version='{REPORT_VERSION}')"
+        f"?$format=text/csv"
+    )
 
 
 DEFINITION = CollectorDefinition(
     module="copilot_adoption",
     dataset="copilot_user_activity",
-    graph_endpoint="reports/getMicrosoft365CopilotUsageUserDetail(period='D7')",
-    graph_version="beta",
+    graph_endpoint=_endpoint(),
+    graph_version="v1.0",
     permissions=("Reports.Read.All",),
-    period="D7",
+    period=REPORT_PERIOD,
     schedule="daily",
     key_fields=("reporting_period", "user_key"),
     retention="user_detail",
     table=TABLE,
     columns=COLUMNS,
     parser=parse,
-    relook_days=7,
+    relook_days=0,
 )
