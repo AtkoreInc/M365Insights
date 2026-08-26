@@ -83,6 +83,10 @@ class CollectionIdentity:
 class PortalIdentity:
     """Identity 1 - delegated sign-in. Establishes who the user is, nothing more.
 
+    Uses MSAL's auth code flow helpers rather than assembling the request by
+    hand: MSAL owns the state, nonce and PKCE verifier together, which removes
+    a class of mismatch errors between the authorization and token requests.
+
     Graph permissions are deliberately minimal: sign-in and basic profile.
     """
 
@@ -106,52 +110,23 @@ class PortalIdentity:
             client_credential=self._client_secret,
         )
 
-    def auth_url(self, state: str, code_verifier: str) -> str:
-        import hashlib
-        import base64
-
-        challenge = base64.urlsafe_b64encode(
-            hashlib.sha256(code_verifier.encode()).digest()
-        ).decode().rstrip("=")
-        return self._application().get_authorization_request_url(
+    def begin_flow(self) -> dict:
+        """Start sign-in. Returns the flow dict, which the caller stores in
+        the session and hands back to `redeem_flow`."""
+        return self._application().initiate_auth_code_flow(
             scopes=self.MINIMAL_SCOPES,
-            state=state,
             redirect_uri=self.redirect_uri,
-            code_challenge=challenge,
-            code_challenge_method="S256",
         )
 
-    def redeem(self, code: str, code_verifier: str) -> dict:
-        """Exchange the authorization code for an ID token.
-
-        The PKCE verifier must be passed inside `data`. MSAL forwards unknown
-        keyword arguments to its HTTP layer, so passing it directly raises a
-        TypeError from requests rather than being sent to Microsoft.
-        """
-        application = self._application()
-        try:
-            result = application.acquire_token_by_authorization_code(
-                code,
-                scopes=self.MINIMAL_SCOPES,
-                redirect_uri=self.redirect_uri,
-                data={"code_verifier": code_verifier} if code_verifier else None,
-            )
-        except TypeError:
-            # Older MSAL releases do not accept `data` here. The client
-            # credential still authenticates the request, so fall back
-            # without PKCE rather than failing sign-in.
-            log.warning("MSAL does not support PKCE on this call; "
-                        "completing sign-in without it")
-            result = application.acquire_token_by_authorization_code(
-                code,
-                scopes=self.MINIMAL_SCOPES,
-                redirect_uri=self.redirect_uri,
-            )
-
+    def redeem_flow(self, flow: dict, auth_response: dict) -> dict:
+        """Complete sign-in and return the ID token claims."""
+        result = self._application().acquire_token_by_auth_code_flow(
+            flow, auth_response
+        )
         if "id_token_claims" not in result:
             # Never log the raw result; it can carry tokens.
             raise RuntimeError(
                 f"Sign-in failed: {result.get('error', 'unknown_error')} - "
-                f"{result.get('error_description', '')[:200]}"
+                f"{str(result.get('error_description', ''))[:200]}"
             )
         return result["id_token_claims"]

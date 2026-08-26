@@ -13,8 +13,10 @@
     <div class="card-body text-center p-5">
       <h1 class="h4 mb-3" style="color:#1F3864;">M365 Insights Portal</h1>
       {% if denied %}
-        <p class="text-muted">Your account is signed in but has not been granted
-           access to any reports. Contact Infrastructure Operations to request access.</p>
+        <p class="text-muted">You are signed in, but your account has not been
+           granted access to any reports.</p>
+        <p class="text-muted small">Access is granted through Entra ID group
+           membership. Contact Infrastructure Operations to request it.</p>
         <a class="btn btn-outline-secondary" href="{{ url_for('auth.logout') }}">Sign out</a>
       {% else %}
         <p class="text-muted mb-4">Microsoft 365 operational and adoption reporting

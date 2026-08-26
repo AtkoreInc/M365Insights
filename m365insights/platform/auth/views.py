@@ -1,8 +1,6 @@
 """Portal sign-in routes (ADR-0004 Identity 1)."""
 from __future__ import annotations
 
-import secrets
-
 from flask import (Blueprint, current_app, redirect, render_template, request,
                    session, url_for)
 
@@ -35,20 +33,17 @@ def login():
         session["role"] = Role.ADMINISTRATOR.name
         return redirect(url_for("portal.index"))
 
-    state = secrets.token_urlsafe(32)
-    verifier = secrets.token_urlsafe(64)
-    session["auth_state"] = state
-    session["code_verifier"] = verifier
-    return redirect(current_app.config["PORTAL_IDENTITY"].auth_url(state, verifier))
+    flow = current_app.config["PORTAL_IDENTITY"].begin_flow()
+    session["auth_flow"] = flow
+    return redirect(flow["auth_uri"])
 
 
 @bp.route("/callback")
 def callback():
-    expected_state = session.pop("auth_state", None)
-    if expected_state is None:
-        # No stored state means the session cookie did not come back with the
-        # request. The usual cause is a host mismatch: the browser holds the
-        # cookie for the address it was opened on, and cookies are not shared
+    flow = session.pop("auth_flow", None)
+    if not flow:
+        # No stored flow means the session cookie did not come back with the
+        # request. The usual cause is a host mismatch: cookies are not shared
         # between 127.0.0.1 and localhost even though both reach this server.
         return render_template(
             "signin_state_error.html",
@@ -56,22 +51,34 @@ def callback():
             seen_host=request.host,
         ), 400
 
-    if request.args.get("state") != expected_state:
+    try:
+        claims = current_app.config["PORTAL_IDENTITY"].redeem_flow(
+            flow, request.args.to_dict()
+        )
+    except ValueError:
+        # MSAL raises this when the response does not match the stored flow,
+        # typically a stale or replayed callback.
         return render_template(
             "signin_state_error.html", mismatch=True,
             redirect_uri=current_app.config["APP_CONFIG"].redirect_uri,
             seen_host=request.host,
         ), 400
 
-    verifier = session.pop("code_verifier", "")
-    claims = current_app.config["PORTAL_IDENTITY"].redeem(
-        request.args.get("code", ""), verifier
-    )
-
     config = current_app.config["APP_CONFIG"]
     resolver = RoleResolver(config.viewer_groups, config.analyst_groups,
                             config.admin_groups)
-    role = resolver.resolve(claims.get("groups", []))
+
+    groups = claims.get("groups", [])
+    if not groups and claims.get("_claim_names", {}).get("groups"):
+        # Entra omits the groups list when a user belongs to more than about
+        # 200 groups, sending a pointer instead. Without this the user would
+        # resolve to no role and be locked out. Configure group filtering on
+        # the app registration to avoid the overage entirely.
+        current_app.logger.warning(
+            "Group claim overage for %s; role cannot be resolved from the token",
+            claims.get("preferred_username"))
+
+    role = resolver.resolve(groups)
 
     session["user"] = {
         "name": claims.get("name"),
