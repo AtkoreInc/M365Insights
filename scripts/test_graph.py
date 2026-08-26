@@ -159,16 +159,38 @@ def check_report(config: Config) -> bool:
     line(f"   Response: {len(text)} characters, {len(lines)} lines")
 
     if not lines:
-        line("   WARNING - the report is empty. This is normal if no Copilot")
-        line("   licences are assigned, or if usage data has not yet been")
-        line("   published for the period.")
-        return True
+        line("   FAILED - the report returned no content at all.")
+        line("   The endpoint responded, but the body was empty.")
+        return False
+
+    if len(lines) == 1:
+        line(f"   Header: {lines[0][:200]}")
+        line()
+        line("   FAILED - the report has a header row but no data rows.")
+        line("   The connection works; the tenant returned no users.")
+        line("   Most likely causes:")
+        line("     - no Microsoft 365 Copilot licences are assigned")
+        line("     - usage data has not yet been published for this period")
+        line("       (Microsoft publishes on a lag of a few days)")
+        line("   Check the Copilot usage report in the Microsoft 365 admin")
+        line("   centre. If it shows users there, tell your developer the")
+        line("   header line above - the column names may have changed.")
+        return False
 
     line(f"   Header: {lines[0][:160]}")
 
     from m365insights.modules.copilot_adoption.collector import parse
     rows = parse(text)
     line(f"   Parsed {len(rows)} user row(s)")
+
+    if not rows:
+        line()
+        line("   FAILED - the report contained data lines but none could be")
+        line("   read. The column names have probably changed.")
+        line("   Send your developer this header line so the mapping can be")
+        line("   corrected:")
+        line(f"     {lines[0][:400]}")
+        return False
 
     if rows:
         active = sum(1 for r in rows if r["is_active"])
