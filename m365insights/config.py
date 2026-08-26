@@ -109,6 +109,16 @@ class Config:
         default_factory=lambda: os.environ.get("DEMO_MODE", "false").lower() == "true")
 
     @property
+    def collection_configured(self) -> bool:
+        """Collection is independent of portal sign-in: the unattended
+        identity works before the sign-in app registration exists."""
+        return bool(
+            self.tenant_id
+            and self.collection_client_id
+            and (self.collection_cert_path or self.collection_client_secret)
+        )
+
+    @property
     def email_configured(self) -> bool:
         return bool(self.smtp_host and self.smtp_from)
 
@@ -141,6 +151,10 @@ class Config:
             problems.append(
                 "PORTAL_BASE_URL is not set; emailed reports will not include "
                 "a link back to the portal")
+        if not self.collection_configured:
+            problems.append(
+                "Graph collection is not configured (TENANT_ID, "
+                "COLLECTION_CLIENT_ID and a credential are required)")
         if self.demo_mode:
             return problems
         if not self.tenant_id:

@@ -90,11 +90,18 @@ def create_app(config: Config | None = None) -> Flask:
         app.config["MAILER"] = None
         app.config["DISTRIBUTION_SERVICE"] = None
 
+    # Portal sign-in and Graph collection are configured independently: the
+    # collection identity is unattended and works before the sign-in app
+    # exists, so real data can be collected while DEMO_MODE bypasses login.
     if not config.demo_mode:
         app.config["PORTAL_IDENTITY"] = PortalIdentity(
             config.tenant_id, config.portal_client_id,
             config.portal_client_secret, config.redirect_uri,
         )
+    else:
+        log.warning("DEMO_MODE is on: portal sign-in is bypassed")
+
+    if config.collection_configured:
         collection_identity = _build_collection_identity(config)
         app.config["COLLECTION_IDENTITY"] = collection_identity
         app.config["COLLECTOR_SERVICE"] = CollectorService(
@@ -102,7 +109,8 @@ def create_app(config: Config | None = None) -> Flask:
             lambda version: GraphClient(collection_identity.token, version=version),
         )
     else:
-        log.warning("DEMO_MODE is on: authentication and Graph collection are disabled")
+        log.warning("Graph collection is not configured; no data will be collected")
+        app.config["COLLECTION_IDENTITY"] = None
         app.config["COLLECTOR_SERVICE"] = None
 
     scheduler = Scheduler(db)
