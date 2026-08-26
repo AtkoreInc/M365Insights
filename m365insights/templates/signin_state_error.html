@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sign-in could not be completed</title>
+  <link href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}" rel="stylesheet">
+</head>
+<body class="bg-light">
+<div class="container" style="max-width:680px;margin-top:8vh;">
+  <div class="card shadow-sm">
+    <div class="card-body p-4">
+      <h1 class="h5 mb-3">Sign-in could not be completed</h1>
+
+      {% if mismatch %}
+        <p class="text-muted">The sign-in response did not match the request
+           that started it. Close this tab and sign in again from a new one.</p>
+      {% else %}
+        <p class="text-muted">Your browser did not send the portal's session
+           back after signing in, so the sign-in could not be verified.</p>
+        <p class="text-muted"><strong>The usual cause is a host mismatch.</strong>
+           Cookies are not shared between <code>127.0.0.1</code> and
+           <code>localhost</code>, even though both reach this server.</p>
+        <table class="table table-sm small">
+          <tr><th class="w-25">You opened the portal at</th>
+              <td><code>{{ seen_host }}</code></td></tr>
+          <tr><th>Sign-in returns to</th>
+              <td><code>{{ redirect_uri }}</code></td></tr>
+        </table>
+        <p class="text-muted small mb-0">Open the portal at the same host name
+           that appears in the redirect address above, then sign in again. If
+           the portal is served over https, also set
+           <code>SESSION_COOKIE_SECURE=true</code>.</p>
+      {% endif %}
+
+      <a class="btn btn-primary mt-3" href="{{ url_for('portal.index') }}">Back to the portal</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

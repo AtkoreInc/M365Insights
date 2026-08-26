@@ -44,8 +44,24 @@ def login():
 
 @bp.route("/callback")
 def callback():
-    if request.args.get("state") != session.pop("auth_state", None):
-        return "Invalid authentication state", 400
+    expected_state = session.pop("auth_state", None)
+    if expected_state is None:
+        # No stored state means the session cookie did not come back with the
+        # request. The usual cause is a host mismatch: the browser holds the
+        # cookie for the address it was opened on, and cookies are not shared
+        # between 127.0.0.1 and localhost even though both reach this server.
+        return render_template(
+            "signin_state_error.html",
+            redirect_uri=current_app.config["APP_CONFIG"].redirect_uri,
+            seen_host=request.host,
+        ), 400
+
+    if request.args.get("state") != expected_state:
+        return render_template(
+            "signin_state_error.html", mismatch=True,
+            redirect_uri=current_app.config["APP_CONFIG"].redirect_uri,
+            seen_host=request.host,
+        ), 400
 
     verifier = session.pop("code_verifier", "")
     claims = current_app.config["PORTAL_IDENTITY"].redeem(

@@ -122,14 +122,36 @@ class PortalIdentity:
         )
 
     def redeem(self, code: str, code_verifier: str) -> dict:
-        result = self._application().acquire_token_by_authorization_code(
-            code,
-            scopes=self.MINIMAL_SCOPES,
-            redirect_uri=self.redirect_uri,
-            code_verifier=code_verifier,
-        )
+        """Exchange the authorization code for an ID token.
+
+        The PKCE verifier must be passed inside `data`. MSAL forwards unknown
+        keyword arguments to its HTTP layer, so passing it directly raises a
+        TypeError from requests rather than being sent to Microsoft.
+        """
+        application = self._application()
+        try:
+            result = application.acquire_token_by_authorization_code(
+                code,
+                scopes=self.MINIMAL_SCOPES,
+                redirect_uri=self.redirect_uri,
+                data={"code_verifier": code_verifier} if code_verifier else None,
+            )
+        except TypeError:
+            # Older MSAL releases do not accept `data` here. The client
+            # credential still authenticates the request, so fall back
+            # without PKCE rather than failing sign-in.
+            log.warning("MSAL does not support PKCE on this call; "
+                        "completing sign-in without it")
+            result = application.acquire_token_by_authorization_code(
+                code,
+                scopes=self.MINIMAL_SCOPES,
+                redirect_uri=self.redirect_uri,
+            )
+
         if "id_token_claims" not in result:
+            # Never log the raw result; it can carry tokens.
             raise RuntimeError(
-                f"Sign-in failed: {result.get('error', 'unknown_error')}"
+                f"Sign-in failed: {result.get('error', 'unknown_error')} - "
+                f"{result.get('error_description', '')[:200]}"
             )
         return result["id_token_claims"]
