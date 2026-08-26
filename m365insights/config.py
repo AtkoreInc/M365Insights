@@ -1,0 +1,80 @@
+"""Configuration.
+
+ADR-0004: secrets and certificates are never committed to source control and
+never written to configuration files in the repository. They are supplied to
+the runtime through a secret store or protected environment configuration.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+
+
+def _list(name: str) -> list[str]:
+    raw = os.environ.get(name, "")
+    return [v.strip() for v in raw.split(",") if v.strip()]
+
+
+@dataclass
+class Config:
+    secret_key: str = field(default_factory=lambda: os.environ.get("SECRET_KEY", ""))
+    database_path: str = field(
+        default_factory=lambda: os.environ.get("DATABASE_PATH", "data/m365insights.db")
+    )
+
+    tenant_id: str = field(default_factory=lambda: os.environ.get("TENANT_ID", ""))
+
+    # Identity 1 - portal sign-in (delegated)
+    portal_client_id: str = field(
+        default_factory=lambda: os.environ.get("PORTAL_CLIENT_ID", ""))
+    portal_client_secret: str = field(
+        default_factory=lambda: os.environ.get("PORTAL_CLIENT_SECRET", ""))
+    redirect_uri: str = field(
+        default_factory=lambda: os.environ.get(
+            "REDIRECT_URI", "http://localhost:5000/auth/callback"))
+
+    # Identity 2 - data collection (application)
+    collection_client_id: str = field(
+        default_factory=lambda: os.environ.get("COLLECTION_CLIENT_ID", ""))
+    collection_client_secret: str = field(
+        default_factory=lambda: os.environ.get("COLLECTION_CLIENT_SECRET", ""))
+    collection_cert_path: str = field(
+        default_factory=lambda: os.environ.get("COLLECTION_CERT_PATH", ""))
+    collection_cert_thumbprint: str = field(
+        default_factory=lambda: os.environ.get("COLLECTION_CERT_THUMBPRINT", ""))
+
+    # Role groups (Entra ID object IDs)
+    viewer_groups: list[str] = field(default_factory=lambda: _list("VIEWER_GROUPS"))
+    analyst_groups: list[str] = field(default_factory=lambda: _list("ANALYST_GROUPS"))
+    admin_groups: list[str] = field(default_factory=lambda: _list("ADMIN_GROUPS"))
+
+    # Platform behaviour
+    schedule_timezone: str = field(
+        default_factory=lambda: os.environ.get("SCHEDULE_TIMEZONE", "America/Chicago"))
+    relook_days: int = field(
+        default_factory=lambda: int(os.environ.get("RELOOK_DAYS", "7")))
+    scheduler_enabled: bool = field(
+        default_factory=lambda: os.environ.get("SCHEDULER_ENABLED", "true").lower() == "true")
+    demo_mode: bool = field(
+        default_factory=lambda: os.environ.get("DEMO_MODE", "false").lower() == "true")
+
+    def validate(self) -> list[str]:
+        """Returns a list of configuration problems. Empty means ready."""
+        problems: list[str] = []
+        if not self.secret_key:
+            problems.append("SECRET_KEY is not set")
+        if self.demo_mode:
+            return problems
+        if not self.tenant_id:
+            problems.append("TENANT_ID is not set")
+        if not self.portal_client_id:
+            problems.append("PORTAL_CLIENT_ID is not set")
+        if not self.collection_client_id:
+            problems.append("COLLECTION_CLIENT_ID is not set")
+        if not (self.collection_cert_path or self.collection_client_secret):
+            problems.append(
+                "No collection credential configured "
+                "(COLLECTION_CERT_PATH preferred, or COLLECTION_CLIENT_SECRET)")
+        if not any([self.viewer_groups, self.analyst_groups, self.admin_groups]):
+            problems.append("No role groups configured; no user will have access")
+        return problems
