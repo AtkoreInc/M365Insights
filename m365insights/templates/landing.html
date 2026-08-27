@@ -4,14 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>M365 Insights Portal</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/atkore-logo.png') }}">
+  {# portal-base.css implements the Bootstrap subset these templates use, so the
+     portal is presentable even when static/vendor has not been fetched. Real
+     Bootstrap loads after it and takes precedence when present. #}
+  <link href="{{ url_for('static', filename='css/portal-base.css') }}" rel="stylesheet">
   <link href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/portal.css') }}" rel="stylesheet">
 </head>
-<body class="bg-light">
-<div class="container" style="max-width:520px;margin-top:12vh;">
-  <div class="card shadow-sm">
+<body>
+<div class="container" style="max-width:540px;margin-top:12vh;">
+  <div class="card shadow-sm" style="border-top:4px solid #47AA42;">
     <div class="card-body text-center p-5">
-      <h1 class="h4 mb-3" style="color:#1F3864;">M365 Insights Portal</h1>
+      <img src="{{ url_for('static', filename='img/atkore-logo.png') }}"
+           alt="Atkore" style="height:44px;width:auto;" class="mb-4">
+      <h1 class="h4 mb-3">M365 Insights Portal</h1>
       {% if denied %}
         <p class="text-muted">You are signed in, but your account has not been
            granted access to any reports.</p>

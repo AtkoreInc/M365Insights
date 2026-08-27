@@ -25,6 +25,22 @@ def _actor_email() -> str:
     return (session.get("user") or {}).get("email") or ""
 
 
+def _may_manage(subscription) -> bool:
+    """Owners manage their own subscriptions; administrators manage any.
+
+    Under open access (ADR-0007) there is no individual identity: every visitor
+    presents as the same principal, so owner comparison cannot distinguish
+    anyone and would instead strand subscriptions created under a different
+    identity - including ones left behind by DEMO_MODE. Subscriptions are shared
+    in that mode, so any Analyst may manage them.
+    """
+    if current_app.config["APP_CONFIG"].open_access:
+        return True
+    if _role() >= Role.ADMINISTRATOR:
+        return True
+    return subscription["owner_email"] == _actor_email()
+
+
 @bp.route("/send/<module>/<key>", methods=["GET", "POST"])
 @requires_role(Role.VIEWER)
 def send_now(module: str, key: str):
@@ -64,6 +80,12 @@ def send_now(module: str, key: str):
         definition=definition, formats=FORMATS,
         allowed_domains=service.allowed_domains,
         blocked=service.check_permitted(definition, _role(), _role()),
+        breadcrumbs=[
+            ("Portal Home", url_for("portal.index")),
+            (definition.title, url_for("portal.report", module=definition.module,
+                                       key=definition.key)),
+            ("Email this report", None),
+        ],
     )
 
 
@@ -79,6 +101,10 @@ def subscriptions():
         delivery_modes=DELIVERY_MODES,
         configured=service is not None,
         recent=service.log.recent(25) if service else [],
+        breadcrumbs=[
+            ("Portal Home", url_for("portal.index")),
+            ("Scheduled Reports", None),
+        ],
     )
 
 
@@ -134,8 +160,7 @@ def subscription_action(subscription_id: int, action: str):
         flash("Subscription not found.", "danger")
         return redirect(url_for("distribution.subscriptions"))
 
-    # Owners manage their own subscriptions; administrators manage any.
-    if subscription["owner_email"] != _actor_email() and _role() < Role.ADMINISTRATOR:
+    if not _may_manage(subscription):
         flash("Only the owner or an administrator can change this subscription.",
               "danger")
         return redirect(url_for("distribution.subscriptions"))

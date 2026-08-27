@@ -13,6 +13,11 @@ bp = Blueprint("auth", __name__)
 def login():
     config = current_app.config["APP_CONFIG"]
 
+    # ADR-0007: with open access there is nothing to sign in to. The route stays
+    # registered so templates and the role decorator can still resolve it.
+    if config.open_access:
+        return redirect(url_for("portal.index"))
+
     # Fail here with something readable rather than sending an incomplete
     # request to Microsoft, which answers with an opaque AADSTS code.
     if not config.demo_mode:
@@ -91,5 +96,9 @@ def callback():
 
 @bp.route("/logout")
 def logout():
+    # Under open access the session is re-established on the next request, so
+    # clearing it would only produce a confusing no-op round trip.
+    if current_app.config["APP_CONFIG"].open_access:
+        return redirect(url_for("portal.index"))
     session.clear()
     return redirect(url_for("auth.login"))

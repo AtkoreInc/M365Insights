@@ -1,12 +1,12 @@
 """Copilot Adoption module.
 
 The first module, and the proof that the framework works: it contributes a
-collector definition, three report definitions and two scheduled jobs, and
+collector definition, four report definitions and two scheduled jobs, and
 writes no paging, retry, template or export code of its own.
 """
 from __future__ import annotations
 
-from flask import Blueprint, redirect, url_for
+from flask import Blueprint
 
 from m365insights.platform.graph.collector import registry as collector_registry
 from m365insights.platform.modules.registry import ModuleDefinition
@@ -21,8 +21,15 @@ bp = Blueprint("copilot_adoption", __name__)
 
 @bp.route("/")
 def home():
-    return redirect(url_for("portal.report", module="copilot_adoption",
-                            key="adoption_trend"))
+    """The module landing page.
+
+    This deliberately does not redirect to the first report: that would make the
+    module an alias for one of its reports and leave the breadcrumb's "Back to
+    Copilot Adoption" link pointing at the page the user is already on.
+    """
+    from m365insights.platform.reporting.views import render_module_home
+
+    return render_module_home("copilot_adoption")
 
 
 def setup(app) -> None:

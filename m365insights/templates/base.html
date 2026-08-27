@@ -4,22 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}M365 Insights Portal{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/atkore-logo.png') }}">
+  {# portal-base.css implements the Bootstrap subset these templates use, so the
+     portal is presentable even when static/vendor has not been fetched. Real
+     Bootstrap loads after it and takes precedence when present. #}
+  <link href="{{ url_for('static', filename='css/portal-base.css') }}" rel="stylesheet">
   <link href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/portal.css') }}" rel="stylesheet">
 </head>
-<body class="bg-light">
-<nav class="navbar navbar-expand-lg navbar-dark bg-primary-dark">
+<body>
+<nav class="navbar navbar-expand-lg navbar-atkore">
   <div class="container-fluid">
-    <a class="navbar-brand fw-semibold" href="{{ url_for('portal.index') }}">M365 Insights Portal</a>
+    <a class="navbar-brand" href="{{ url_for('portal.index') }}">
+      <img class="navbar-brand-logo" src="{{ url_for('static', filename='img/atkore-logo.png') }}" alt="Atkore">
+      <span class="navbar-brand-text">M365 Insights Portal</span>
+    </a>
     <div class="collapse navbar-collapse">
-      <ul class="navbar-nav me-auto">
-        {% for module in modules %}
-          <li class="nav-item">
-            <a class="nav-link" href="{{ url_for(module.key + '.home') }}">{{ module.title }}</a>
-          </li>
-        {% endfor %}
-      </ul>
-      <ul class="navbar-nav">
+      {# Module links are intentionally not shown in the navbar: the brand link
+         and the report cards on the home page already cover that navigation.
+         The empty list preserves the spacer that right-aligns the items below. #}
+      <ul class="navbar-nav me-auto"></ul>
+      <ul class="navbar-nav align-items-lg-center">
         {% if role and role.name in ['ANALYST', 'ADMINISTRATOR'] %}
           <li class="nav-item">
             <a class="nav-link" href="{{ url_for('distribution.subscriptions') }}">Scheduled reports</a>
@@ -28,16 +33,50 @@
         {% if role and role.name == 'ADMINISTRATOR' %}
           <li class="nav-item"><a class="nav-link" href="{{ url_for('portal.health') }}">Health</a></li>
         {% endif %}
+        {# The identity block is a status readout, not a nav link. Keeping it out
+           of the link flow is what stops it drifting against the nav items. #}
         <li class="nav-item">
-          <span class="navbar-text me-3 small">{{ session.get('user', {}).get('name', '') }}
-            <span class="badge bg-secondary">{{ role.name if role else 'NONE' }}</span>
-          </span>
+          <div class="navbar-user">
+            <span class="navbar-user-name">{{ session.get('user', {}).get('name', '') }}</span>
+            <span class="navbar-user-role">{{ role.name if role else 'NONE' }}</span>
+          </div>
         </li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.logout') }}">Sign out</a></li>
+        {% if not session.get('user', {}).get('open_access') %}
+          <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.logout') }}">Sign out</a></li>
+        {% endif %}
       </ul>
     </div>
   </div>
 </nav>
+
+{# Breadcrumb back navigation (every page except the home page supplies one).
+   `breadcrumbs` is a list of (label, url) pairs ending with the current page,
+   whose url is None. Back targets the last entry that has a url, so it walks one
+   level up the hierarchy rather than using browser history - which matters
+   because users arrive here directly from links in scheduled report emails. #}
+{% if breadcrumbs %}
+<div class="portal-subnav">
+  <div class="container-fluid portal-subnav-inner">
+    {% set parents = breadcrumbs[:-1] %}
+    {% if parents %}
+      <a class="btn btn-outline-secondary btn-sm btn-back" href="{{ parents[-1][1] }}">
+        &larr; Back to {{ parents[-1][0] }}
+      </a>
+    {% endif %}
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb portal-breadcrumb">
+        {% for label, target in breadcrumbs %}
+          {% if target %}
+            <li class="breadcrumb-item"><a href="{{ target }}">{{ label }}</a></li>
+          {% else %}
+            <li class="breadcrumb-item active" aria-current="page">{{ label }}</li>
+          {% endif %}
+        {% endfor %}
+      </ol>
+    </nav>
+  </div>
+</div>
+{% endif %}
 
 <main class="container-fluid py-4">
   {% with messages = get_flashed_messages(with_categories=true) %}
@@ -51,8 +90,9 @@
   {% block content %}{% endblock %}
 </main>
 
-<footer class="container-fluid py-3 text-muted small border-top">
-  Atkore International &middot; Infrastructure Operations &middot; M365 Insights Portal
+<footer class="portal-footer container-fluid py-3 text-muted small">
+  <img class="portal-footer-logo me-2" src="{{ url_for('static', filename='img/atkore-logo.png') }}" alt="Atkore">
+  Infrastructure Operations &middot; M365 Insights Portal
 </footer>
 
 <script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>

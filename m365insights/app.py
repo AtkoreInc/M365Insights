@@ -11,6 +11,7 @@ import sys
 from flask import Flask
 
 from .config import Config
+from .platform.auth.access import install_open_access
 from .platform.auth.identity import CollectionIdentity, PortalIdentity
 from .platform.distribution.mailer import Mailer
 from .platform.distribution.service import DistributionService
@@ -93,13 +94,20 @@ def create_app(config: Config | None = None) -> Flask:
     # Portal sign-in and Graph collection are configured independently: the
     # collection identity is unattended and works before the sign-in app
     # exists, so real data can be collected while DEMO_MODE bypasses login.
-    if not config.demo_mode:
+    if config.demo_mode:
+        log.warning("DEMO_MODE is on: portal sign-in is bypassed")
+    elif config.open_access:
+        # ADR-0007: no sign-in. Registered before the blueprints so every route,
+        # including the module blueprints, sees an authorized session.
+        install_open_access(
+            app, config.open_access_role, config.open_access_label,
+            owner_email=config.smtp_from,
+        )
+    else:
         app.config["PORTAL_IDENTITY"] = PortalIdentity(
             config.tenant_id, config.portal_client_id,
             config.portal_client_secret, config.redirect_uri,
         )
-    else:
-        log.warning("DEMO_MODE is on: portal sign-in is bypassed")
 
     if config.collection_configured:
         collection_identity = _build_collection_identity(config)

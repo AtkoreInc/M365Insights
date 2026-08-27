@@ -1,5 +1,261 @@
-.bg-primary-dark { background-color: #1F3864; }
-.navbar-brand { letter-spacing: .2px; }
-.card { border: 1px solid #e6e6e6; }
-.display-6 { font-size: 2rem; }
-main { min-height: 70vh; }
+/* Atkore brand styling.
+ *
+ * The master brand logo is a single-colour mark in #47AA42 on a transparent
+ * background. A green navbar would render it invisible, so the header is white
+ * with a green rule beneath it and the logo sits in its own colour. Green is
+ * used for emphasis and interaction, not as a large background field.
+ *
+ * Bootstrap is vendored locally (no CDN on the deployment server), so its
+ * defaults are overridden here rather than recompiled from source.
+ */
+
+:root {
+  --atk-green: #47AA42;
+  --atk-green-dark: #3A8C36;
+  --atk-green-darker: #2E6E2B;
+  --atk-green-tint: #EAF5E9;
+  --atk-ink: #1D2B1C;
+  --atk-muted: #5C6B5B;
+  --atk-border: #DFE5DE;
+}
+
+body {
+  color: var(--atk-ink);
+  background-color: #F6F8F6;
+}
+
+/* --- Header ------------------------------------------------------------ */
+
+/* Retained: the class name is referenced by the landing page. It is now the
+   brand green rather than the old navy. */
+.bg-primary-dark {
+  background-color: var(--atk-green);
+}
+
+.navbar-atkore {
+  background-color: #FFFFFF;
+  border-bottom: 3px solid var(--atk-green);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .06);
+  padding-top: .5rem;
+  padding-bottom: .5rem;
+}
+
+.navbar-atkore .navbar-brand {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.navbar-brand-logo {
+  height: 30px;
+  width: auto;
+  display: block;
+}
+
+.navbar-brand-text {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--atk-ink);
+  letter-spacing: .2px;
+  border-left: 1px solid var(--atk-border);
+  padding-left: .65rem;
+  line-height: 1.1;
+}
+
+.navbar-atkore .nav-link {
+  color: var(--atk-muted);
+  font-weight: 500;
+  border-bottom: 2px solid transparent;
+  padding-top: .5rem;
+  padding-bottom: .5rem;
+}
+
+.navbar-atkore .nav-link:hover,
+.navbar-atkore .nav-link:focus {
+  color: var(--atk-green-darker);
+  border-bottom-color: var(--atk-green);
+}
+
+/* --- Signed-in identity block -----------------------------------------
+ * Previously the name and role badge sat inline with the nav links and drifted
+ * out of alignment. It is now a vertically centred block, separated from the
+ * navigation by a rule so it reads as status rather than another link.
+ */
+
+.navbar-user {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin-left: .75rem;
+  padding-left: .9rem;
+  border-left: 1px solid var(--atk-border);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.navbar-user-name {
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--atk-ink);
+}
+
+.navbar-user-role {
+  display: inline-block;
+  background-color: var(--atk-green-tint);
+  color: var(--atk-green-darker);
+  border: 1px solid var(--atk-green);
+  border-radius: 999px;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  padding: .12rem .55rem;
+}
+
+@media (max-width: 991.98px) {
+  .navbar-user {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+    margin-top: .5rem;
+  }
+}
+
+/* --- Breadcrumb / back navigation -------------------------------------- */
+
+.portal-subnav {
+  background-color: #FFFFFF;
+  border-bottom: 1px solid var(--atk-border);
+  padding: .5rem 0;
+}
+
+.portal-subnav-inner {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  flex-wrap: wrap;
+}
+
+.btn-back {
+  --bs-btn-color: var(--atk-green-darker);
+  --bs-btn-border-color: var(--atk-border);
+  --bs-btn-hover-color: #FFFFFF;
+  --bs-btn-hover-bg: var(--atk-green);
+  --bs-btn-hover-border-color: var(--atk-green);
+  --bs-btn-focus-shadow-rgb: 71, 170, 66;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.portal-breadcrumb {
+  margin-bottom: 0;
+  font-size: .875rem;
+}
+
+.portal-breadcrumb .breadcrumb-item a {
+  color: var(--atk-muted);
+  text-decoration: none;
+}
+
+.portal-breadcrumb .breadcrumb-item a:hover {
+  color: var(--atk-green-darker);
+  text-decoration: underline;
+}
+
+.portal-breadcrumb .breadcrumb-item.active {
+  color: var(--atk-ink);
+  font-weight: 600;
+}
+
+/* --- Surfaces ----------------------------------------------------------- */
+
+.card {
+  border: 1px solid var(--atk-border);
+  border-radius: .5rem;
+}
+
+.table-dark {
+  --bs-table-bg: var(--atk-green-darker);
+  --bs-table-color: #FFFFFF;
+  --bs-table-border-color: var(--atk-green-dark);
+}
+
+.display-6 {
+  font-size: 2rem;
+  color: var(--atk-green-darker);
+}
+
+main {
+  min-height: 70vh;
+}
+
+/* KPI tiles read as a set: a green rule ties them to the brand without
+   colouring the whole card. */
+.card-kpi {
+  border-top: 3px solid var(--atk-green);
+}
+
+/* --- Controls ----------------------------------------------------------- */
+
+.btn-primary {
+  --bs-btn-bg: var(--atk-green);
+  --bs-btn-border-color: var(--atk-green);
+  --bs-btn-hover-bg: var(--atk-green-dark);
+  --bs-btn-hover-border-color: var(--atk-green-dark);
+  --bs-btn-active-bg: var(--atk-green-darker);
+  --bs-btn-active-border-color: var(--atk-green-darker);
+  --bs-btn-disabled-bg: var(--atk-green);
+  --bs-btn-disabled-border-color: var(--atk-green);
+  --bs-btn-focus-shadow-rgb: 71, 170, 66;
+}
+
+.btn-outline-primary {
+  --bs-btn-color: var(--atk-green-darker);
+  --bs-btn-border-color: var(--atk-green);
+  --bs-btn-hover-bg: var(--atk-green);
+  --bs-btn-hover-border-color: var(--atk-green);
+  --bs-btn-focus-shadow-rgb: 71, 170, 66;
+}
+
+a {
+  color: var(--atk-green-darker);
+}
+
+a:hover {
+  color: var(--atk-green);
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+  border-color: var(--atk-green);
+  box-shadow: 0 0 0 .25rem rgba(71, 170, 66, .25);
+}
+
+.form-check-input:checked {
+  background-color: var(--atk-green);
+  border-color: var(--atk-green);
+}
+
+.text-success {
+  color: var(--atk-green-darker) !important;
+}
+
+.badge.bg-secondary {
+  background-color: var(--atk-muted) !important;
+}
+
+/* --- Footer ------------------------------------------------------------- */
+
+.portal-footer {
+  background-color: #FFFFFF;
+  border-top: 3px solid var(--atk-green);
+}
+
+.portal-footer-logo {
+  height: 22px;
+  width: auto;
+  opacity: .9;
+}

@@ -6,7 +6,7 @@ selector and export actions. Modules do not write their own templates.
 from __future__ import annotations
 
 from flask import (Blueprint, Response, abort, current_app, render_template,
-                   request, session)
+                   request, session, url_for)
 
 from ..auth.roles import Role, requires_role
 from ..export.engine import FORMATS, export
@@ -19,6 +19,16 @@ bp = Blueprint("portal", __name__)
 
 def _role() -> Role:
     return Role.parse(session.get("role"))
+
+
+def _crumbs(*trail) -> list[tuple]:
+    """Breadcrumb trail rendered by base.html.
+
+    Always starts at the portal home and ends with the current page, whose
+    target is None. The Back button uses the last entry that has a target, so
+    the trail must be ordered outermost first.
+    """
+    return [("Portal Home", url_for("portal.index")), *trail]
 
 
 @bp.route("/")
@@ -41,6 +51,32 @@ def index():
     )
 
 
+def render_module_home(module_key: str):
+    """Shared landing page for a module: its reports, filtered by role.
+
+    Modules must not redirect straight to their first report. Doing so makes the
+    module an alias for that report and breaks breadcrumb navigation, because
+    the "Back to <Module>" link then bounces the user straight back to the page
+    they were trying to leave.
+    """
+    try:
+        definition = module_registry.get(module_key)
+    except KeyError:
+        abort(404)
+
+    role = _role()
+    available = [r for r in report_registry.for_module(module_key)
+                 if role >= r.minimum_role]
+    return render_template(
+        "module.html",
+        role=role,
+        modules=module_registry.all(),
+        module=definition,
+        reports=available,
+        breadcrumbs=_crumbs((definition.title, None)),
+    )
+
+
 @bp.route("/reports/<module>/<key>")
 @requires_role(Role.VIEWER)
 def report(module: str, key: str):
@@ -55,8 +91,25 @@ def report(module: str, key: str):
     except PermissionError:
         abort(403)
 
+    trail = []
+    try:
+        module_definition = module_registry.get(module)
+    except KeyError:
+        module_definition = None
+    if module_definition:
+        trail.append((module_definition.title,
+                      url_for(f"{module_definition.key}.home")))
+    trail.append((definition.title, None))
+
+    # Sibling reports in the same module, so each report page offers direct
+    # navigation to the others without a trip back through the module page.
+    related = [r for r in report_registry.for_module(module)
+               if r.key != key and _role() >= r.minimum_role]
+
     return render_template("report.html", role=_role(),
-                           modules=module_registry.all(), **payload)
+                           modules=module_registry.all(),
+                           related=related,
+                           breadcrumbs=_crumbs(*trail), **payload)
 
 
 @bp.route("/reports/<module>/<key>/export.<fmt>")
@@ -115,6 +168,7 @@ def health():
         registered_jobs=list(scheduler.jobs.values()) if scheduler else [],
         problems=config.validate(),
         smtp=smtp,
+        breadcrumbs=_crumbs(("Collection Health", None)),
     )
 
 

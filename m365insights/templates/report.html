@@ -23,6 +23,15 @@
   {% endif %}
 </div>
 
+{% if related %}
+<div class="d-flex gap-2 flex-wrap mb-3">
+  {% for other in related %}
+    <a class="btn btn-outline-primary btn-sm"
+       href="{{ url_for('portal.report', module=other.module, key=other.key) }}">{{ other.title }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+
 {# ADR-0006: freshness is always visible; ADR-0003 restatement means recent
    periods are provisional. #}
 <div class="d-flex gap-2 flex-wrap mb-3 small">
@@ -44,7 +53,7 @@
 <div class="row g-3 mb-4">
   {% for kpi in kpis %}
   <div class="col-6 col-lg-3">
-    <div class="card shadow-sm">
+    <div class="card card-kpi shadow-sm">
       <div class="card-body">
         <div class="text-muted small text-uppercase">{{ kpi.label }}</div>
         <div class="display-6 fw-semibold">{{ kpi.value }}</div>
@@ -66,6 +75,16 @@
 <div class="card shadow-sm mb-4">
   <div class="card-body">
     <canvas id="reportChart" height="90"></canvas>
+    {# Shown only if Chart.js is absent. The library is vendored into
+       static/vendor and cannot be committed, so a fresh deployment folder has
+       no chart until scripts/fetch_vendor.py has been run. Without this the
+       chart simply vanished with no explanation. #}
+    <div id="chart-unavailable" class="alert alert-warning mb-0" style="display:none;">
+      <strong>Chart unavailable.</strong>
+      The charting library is missing from this deployment. Run
+      <code>python scripts/fetch_vendor.py</code> in the app folder from a
+      machine with internet access, then reload. The table below is unaffected.
+    </div>
   </div>
 </div>
 {% endif %}
@@ -105,10 +124,19 @@
 <script id="chart-data" type="application/json">{{ chart|tojson }}</script>
 <script>
   (function () {
+    // Fail visibly rather than silently: an undefined Chart means the vendored
+    // library did not load, which previously looked like the graph had simply
+    // disappeared.
+    if (typeof Chart === 'undefined') {
+      document.getElementById('reportChart').style.display = 'none';
+      document.getElementById('chart-unavailable').style.display = '';
+      return;
+    }
     const cfg = JSON.parse(document.getElementById('chart-data').textContent);
     const kind = {{ definition.visualization|tojson }};
     const typeMap = {trend_line: 'line', bar: 'bar', stacked_bar: 'bar', donut: 'doughnut'};
-    const palette = ['#1F3864', '#2E75B6', '#9DC3E6', '#BFBFBF', '#7F7F7F'];
+    // Atkore brand green, then tints and neutrals for additional series.
+    const palette = ['#47AA42', '#2E6E2B', '#8CC98A', '#C4E2C2', '#7F8C7E'];
     new Chart(document.getElementById('reportChart'), {
       type: typeMap[kind] || 'line',
       data: {

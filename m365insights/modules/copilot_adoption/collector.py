@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import os
 from typing import Any
 
@@ -28,11 +29,44 @@ from m365insights.platform.graph.collector import CollectorDefinition
 
 TABLE = "copilot_user_activity"
 
-# v1 by default: it is the documented default and the stable shape. Set
-# COPILOT_REPORT_VERSION=v2 for prompt counts and agent activity.
-REPORT_VERSION = os.environ.get("COPILOT_REPORT_VERSION", "v1").strip().lower()
-# v1 supports D7, D30, D90, D180, ALL. v2 supports D7, D28, D90, D180, ALL.
-REPORT_PERIOD = os.environ.get("COPILOT_REPORT_PERIOD", "D7").strip().upper()
+# v2 by default: it is a superset of v1, adding the prompt counts and agent
+# activity the Copilot Chat report needs. Set COPILOT_REPORT_VERSION=v1 to fall
+# back to the older shape, in which every prompt column collects as null.
+REPORT_VERSION = os.environ.get("COPILOT_REPORT_VERSION", "v2").strip().lower()
+
+# Valid periods differ by version, and the sets are NOT identical:
+#   v1: D7, D30, D90, D180, ALL
+#   v2: D7, D28, D90, D180, ALL   <- D28, not D30
+# D30 against v2 is rejected by Graph and fails the whole run, so the mismatch
+# is corrected here rather than surfacing as an opaque BadRequest.
+REPORT_PERIOD = os.environ.get("COPILOT_REPORT_PERIOD", "D180").strip().upper()
+
+_V1_PERIODS = ("D7", "D30", "D90", "D180", "ALL")
+_V2_PERIODS = ("D7", "D28", "D90", "D180", "ALL")
+# Nearest equivalent when a period is valid in one version but not the other.
+_PERIOD_EQUIVALENT = {("v2", "D30"): "D28", ("v1", "D28"): "D30"}
+
+
+def resolve_period(version: str, period: str) -> tuple[str, str | None]:
+    """Return (period, warning). Never raises: an unusable period falls back to
+    D180, which is valid in both versions, rather than failing collection."""
+    valid = _V2_PERIODS if version == "v2" else _V1_PERIODS
+    if period in valid:
+        return period, None
+
+    substitute = _PERIOD_EQUIVALENT.get((version, period))
+    if substitute:
+        return substitute, (
+            f"COPILOT_REPORT_PERIOD={period} is not valid for report version "
+            f"{version}; using {substitute} instead.")
+    return "D180", (
+        f"COPILOT_REPORT_PERIOD={period} is not valid for report version "
+        f"{version}; falling back to D180. Valid values: {', '.join(valid)}.")
+
+
+REPORT_PERIOD, _period_warning = resolve_period(REPORT_VERSION, REPORT_PERIOD)
+if _period_warning:
+    logging.getLogger(__name__).warning(_period_warning)
 
 COLUMNS = (
     "reporting_period", "collected_utc", "run_id",

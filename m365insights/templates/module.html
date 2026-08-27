@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ module.title }}{% endblock %}
+{% block content %}
+<h1 class="h3 mb-1">{{ module.title }}</h1>
+<p class="text-muted">{{ module.description }}</p>
+
+<div class="row g-3">
+  {% for report in reports %}
+  <div class="col-md-4">
+    <div class="card h-100 shadow-sm">
+      <div class="card-body">
+        <h2 class="h5 card-title">{{ report.title }}</h2>
+        <p class="card-text text-muted small">{{ report.description }}</p>
+      </div>
+      <div class="card-footer bg-white border-0">
+        <a class="btn btn-sm btn-primary"
+           href="{{ url_for('portal.report', module=report.module, key=report.key) }}">Open</a>
+        {% if report.minimum_role.name != 'VIEWER' %}
+          <span class="badge bg-warning text-dark ms-2">{{ report.minimum_role.name|title }}+</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="col-12"><div class="alert alert-info">No reports in this module are available to your role.</div></div>
+  {% endfor %}
+</div>
+{% endblock %}
