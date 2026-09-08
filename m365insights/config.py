@@ -126,6 +126,14 @@ class Config:
         default_factory=lambda: os.environ.get("SCHEDULER_ENABLED", "true").lower() == "true")
     demo_mode: bool = field(
         default_factory=lambda: os.environ.get("DEMO_MODE", "false").lower() == "true")
+    # Front-end libraries cannot be committed, so a fresh deployment folder has
+    # none and charts silently disappear. When the server has outbound internet
+    # the app fetches them once on startup rather than requiring a manual step
+    # after every redeploy. Set false on an air-gapped host and run
+    # scripts/fetch_vendor.py instead.
+    vendor_auto_fetch: bool = field(
+        default_factory=lambda: os.environ.get(
+            "VENDOR_AUTO_FETCH", "true").lower() == "true")
 
     @property
     def open_access(self) -> bool:

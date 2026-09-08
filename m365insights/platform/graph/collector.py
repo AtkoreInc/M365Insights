@@ -37,6 +37,14 @@ class CollectorDefinition:
     # ADR-0003 restatement handling: re-collect and overwrite a trailing window
     # rather than treating the first observation of a period as final.
     relook_days: int = 7
+    # Optional alternative read. The default - and the case for the usage
+    # report collectors - is a CSV report fetch. A fetcher is for datasets that
+    # need a different shape of read, such as paged directory JSON.
+    #
+    # It receives the shared Graph client and returns the raw payload for the
+    # parser. Modules still never construct their own Graph access; the
+    # client is handed to them (ADR-0003).
+    fetcher: Callable[[Any], Any] | None = None
 
     @property
     def name(self) -> str:
@@ -96,7 +104,10 @@ class CollectorService:
         )
         try:
             client = self._client_factory(definition.graph_version)
-            raw = client.get_report_csv(definition.graph_endpoint)
+            if definition.fetcher is not None:
+                raw = definition.fetcher(client)
+            else:
+                raw = client.get_report_csv(definition.graph_endpoint)
             rows = definition.parser(raw)
 
             # Microsoft 365 usage reports carry their own refresh date, which

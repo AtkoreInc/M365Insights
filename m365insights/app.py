@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import sys
+import threading
 
 from flask import Flask
 
@@ -38,6 +39,46 @@ def _configure_logging() -> None:
     logging.getLogger().setLevel(logging.INFO)
 
 
+def _fetch_vendor_assets(config: Config) -> None:
+    """Download the front-end libraries if they are absent.
+
+    They cannot be committed, so every fresh deployment folder starts without
+    them and charts vanish with an on-page warning. Fetching them here means a
+    redeploy does not need a manual follow-up step.
+
+    Runs in a background thread and never raises: a host without outbound
+    internet must still start normally, and the existing Health page warning
+    already covers the case where the files stay missing.
+    """
+    from .config import missing_vendor_assets
+
+    missing = missing_vendor_assets()
+    if not missing or not config.vendor_auto_fetch:
+        return
+
+    def _run() -> None:
+        try:
+            import sys
+            from pathlib import Path
+
+            scripts = Path(__file__).resolve().parents[1] / "scripts"
+            sys.path.insert(0, str(scripts))
+            import fetch_vendor
+
+            log.info("Front-end assets missing (%s); downloading",
+                     ", ".join(missing))
+            failures = fetch_vendor.download(missing, timeout=30, quiet=True)
+            if failures:
+                log.warning("Could not download front-end assets: %s",
+                            "; ".join(f.strip() for f in failures))
+            else:
+                log.info("Front-end assets downloaded")
+        except Exception:  # noqa: BLE001 - never block startup
+            log.warning("Front-end asset download failed", exc_info=True)
+
+    threading.Thread(target=_run, name="vendor-fetch", daemon=True).start()
+
+
 def create_app(config: Config | None = None) -> Flask:
     _configure_logging()
     config = config or Config()
@@ -58,6 +99,8 @@ def create_app(config: Config | None = None) -> Flask:
 
     # Served under /apps/<slug>/ by the deployment gateway, not at the root.
     app.wsgi_app = PrefixMiddleware(app.wsgi_app, config.url_prefix)
+
+    _fetch_vendor_assets(config)
 
     # --- Shared platform services (ADR-0001 "Build Once, Reuse Often") ---
     db = Database(config.resolved_database_path)

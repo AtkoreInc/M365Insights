@@ -35,7 +35,8 @@ class GraphClient:
             return endpoint
         return f"{GRAPH_ROOT}/{self.version}/{endpoint.lstrip('/')}"
 
-    def _request(self, url: str) -> requests.Response:
+    def _request(self, url: str,
+                 extra_headers: dict[str, str] | None = None) -> requests.Response:
         """Single request with bounded retry and Retry-After compliance."""
         attempt = 0
         while True:
@@ -43,6 +44,8 @@ class GraphClient:
                 "Authorization": f"Bearer {self._token_provider()}",
                 "Accept": "application/json",
             }
+            if extra_headers:
+                headers.update(extra_headers)
             resp = self._session.get(url, headers=headers, timeout=self.timeout)
 
             if resp.status_code == 429 or resp.status_code >= 500:
@@ -73,18 +76,30 @@ class GraphClient:
         # Exponential backoff with jitter.
         return min(60.0, (2 ** attempt)) + random.uniform(0, 1)
 
-    def get_json(self, endpoint: str) -> dict[str, Any]:
-        return self._request(self._url(endpoint)).json()
+    # Graph requires this header for "advanced queries" - $count on directory
+    # collections, and the endsWith / startsWith / $search operators. Without it
+    # the request fails with Request_UnsupportedQuery, which reads like a
+    # permission problem but is not one.
+    ADVANCED_QUERY_HEADERS = {"ConsistencyLevel": "eventual"}
 
-    def get_paged(self, endpoint: str) -> Iterator[dict[str, Any]]:
+    def get_json(self, endpoint: str, *, advanced: bool = False) -> dict[str, Any]:
+        headers = self.ADVANCED_QUERY_HEADERS if advanced else None
+        return self._request(self._url(endpoint), headers).json()
+
+    def get_paged(self, endpoint: str, *,
+                  advanced: bool = False) -> Iterator[dict[str, Any]]:
         """Traverse @odata.nextLink to exhaustion.
 
         ADR-0003: a partial page read is a failed run, never a complete
         dataset. Any exception propagates rather than yielding a short result.
+
+        Set `advanced` for directory queries using $count, endsWith, startsWith
+        or $search, which Graph serves only with ConsistencyLevel: eventual.
         """
         url = self._url(endpoint)
+        headers = self.ADVANCED_QUERY_HEADERS if advanced else None
         while url:
-            payload = self._request(url).json()
+            payload = self._request(url, headers).json()
             for item in payload.get("value", []):
                 yield item
             url = payload.get("@odata.nextLink")

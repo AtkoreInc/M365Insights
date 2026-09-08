@@ -31,26 +31,40 @@ ASSETS = {
 MIN_BYTES = 20_000
 
 
-def main() -> int:
+def download(only: list[str] | None = None, *, timeout: int = 60,
+             quiet: bool = False) -> list[str]:
+    """Download the vendored assets. Returns a list of failure descriptions.
+
+    Importable so the application can reuse it on startup rather than
+    duplicating the URLs and the size guard.
+    """
     VENDOR_DIR.mkdir(parents=True, exist_ok=True)
     failures = []
+    wanted = {k: v for k, v in ASSETS.items() if only is None or k in only}
 
-    for filename, url in ASSETS.items():
+    for filename, url in wanted.items():
         target = VENDOR_DIR / filename
         try:
-            print(f"Downloading {filename} ...", end=" ", flush=True)
-            with urllib.request.urlopen(url, timeout=60) as response:
+            if not quiet:
+                print(f"Downloading {filename} ...", end=" ", flush=True)
+            with urllib.request.urlopen(url, timeout=timeout) as response:
                 content = response.read()
             if len(content) < MIN_BYTES:
                 raise ValueError(
                     f"only {len(content)} bytes - looks like an error page, "
                     f"not the real asset")
             target.write_bytes(content)
-            print(f"OK ({len(content) // 1024} KB)")
+            if not quiet:
+                print(f"OK ({len(content) // 1024} KB)")
         except Exception as exc:
-            print("FAILED")
+            if not quiet:
+                print("FAILED")
             failures.append(f"  {filename}: {exc}")
+    return failures
 
+
+def main() -> int:
+    failures = download()
     if failures:
         print("\nSome assets could not be downloaded:")
         print("\n".join(failures))

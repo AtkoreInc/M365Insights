@@ -29,12 +29,26 @@ class ReportEngine:
         self.relook_days = relook_days
 
     def render(self, definition: ReportDefinition, role: Role,
-               period: str | None = None) -> dict[str, Any]:
+               period: str | None = None, **options: Any) -> dict[str, Any]:
+        """Render a report definition.
+
+        Extra keyword options are passed through to loaders that accept them -
+        a drill-down needs to know which leader was selected, for example.
+        Loaders that do not declare the parameter are called without it, so a
+        stray query string cannot break an unrelated report.
+        """
         if role < definition.minimum_role:
             raise PermissionError(
                 f"Role {role.name} cannot view report {definition.name}"
             )
-        payload = definition.loader(self.db, period)
+        accepted = {}
+        if options:
+            import inspect
+
+            parameters = inspect.signature(definition.loader).parameters
+            accepted = {name: value for name, value in options.items()
+                        if name in parameters and value is not None}
+        payload = definition.loader(self.db, period, **accepted)
         payload["definition"] = definition
         payload["freshness"] = self.freshness(definition, payload.get("period"))
         return payload

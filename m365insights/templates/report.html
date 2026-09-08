@@ -49,6 +49,10 @@
   {% endif %}
 </div>
 
+{% if explanation %}
+<div class="alert alert-info">{{ explanation }}</div>
+{% endif %}
+
 {% if kpis %}
 <div class="row g-3 mb-4">
   {% for kpi in kpis %}
@@ -102,6 +106,13 @@
             <td>
               {% if column.kind == 'percent' and row[column.key] is not none %}
                 {{ '%.1f'|format(row[column.key] * 100) }}%
+              {% elif column.drill_to and row.get(column.drill_key) %}
+                {# The engine still enforces the target report's minimum role,
+                   so a link can never bypass authorization - it only saves a
+                   user from clicking through to a 403. #}
+                <a href="{{ url_for('portal.report', module=definition.module,
+                                    key=column.drill_to,
+                                    leader=row[column.drill_key]) }}">{{ row[column.key] }}</a>
               {% else %}
                 {{ row[column.key] if row[column.key] is not none else '—' }}
               {% endif %}

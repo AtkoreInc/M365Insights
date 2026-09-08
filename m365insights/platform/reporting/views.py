@@ -87,7 +87,8 @@ def report(module: str, key: str):
 
     engine = current_app.config["REPORT_ENGINE"]
     try:
-        payload = engine.render(definition, _role(), request.args.get("period"))
+        payload = engine.render(definition, _role(), request.args.get("period"),
+                                leader=request.args.get("leader"))
     except PermissionError:
         abort(403)
 
@@ -128,7 +129,8 @@ def report_export(module: str, key: str, fmt: str):
     try:
         # Exports respect the requesting user's authorization: a Viewer cannot
         # export detail-level data they cannot view on screen (ADR-0006).
-        payload = engine.render(definition, _role(), request.args.get("period"))
+        payload = engine.render(definition, _role(), request.args.get("period"),
+                                leader=request.args.get("leader"))
     except PermissionError:
         abort(403)
 

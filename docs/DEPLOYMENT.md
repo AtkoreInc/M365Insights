@@ -218,3 +218,141 @@ access and keep the downloaded files with the app:
 ```
 python scripts/fetch_vendor.py
 ```
+
+## Mailbox Health module
+
+Reports Exchange Online mailbox size against quota, to catch mailboxes before
+they stop accepting mail.
+
+It uses `reports/getMailboxUsageDetail`, covered by the **same
+`Reports.Read.All`** the collection identity already holds for Copilot adoption.
+Adding the module requires no new admin consent (ADR-0004).
+
+Two reports, both Analyst and above because they are per-user detail:
+
+| Report | Purpose |
+|---|---|
+| Top Mailbox Utilisation | The 10 fullest mailboxes, plus counts at risk |
+| Mailboxes At Risk | Every mailbox at or above 90%, the full worklist |
+
+Sizes are stored as bytes exactly as Graph reports them; gigabytes and
+percentages are derived at read time. Capacity is `Prohibit Send/Receive Quota`,
+falling back to `Prohibit Send` then `Issue Warning` when a tenant leaves the
+higher values unset. A mailbox with no usable quota shows a blank percentage and
+sorts last — it is never assumed to be 0% or 100%.
+
+`MAILBOX_REPORT_PERIOD` defaults to `D7`. Mailbox size is a point-in-time
+measure rather than an activity count, so a longer window returns the same
+current figure per user.
+
+## Leadership module (adoption by executive leader)
+
+Rolls Copilot adoption up the executive leadership hierarchy that is synced from
+Active Directory into Entra ID as a directory extension.
+
+### Hierarchy source
+
+By default the hierarchy comes from the per-leader dynamic groups:
+
+    <Leader Name> - Full Team Employees Only
+
+These are authoritative and self-updating, and the structure is **derived from
+set containment** rather than matching names: each group holds a leader's entire
+downstream org, so if Dulfer's team is a strict subset of Stampfel's, Stampfel
+is above Dulfer. A person's immediate leader is the leader of the smallest team
+containing them.
+
+That removes three problems the directory attribute had — display-name
+ambiguity, service and room accounts, and stale values — because the group
+membership defines the population.
+
+Confirm the portal can see the groups before the first collection:
+
+```
+python scripts/discover_leader_groups.py
+```
+
+It lists each matching group, its member count, whether it is dynamic, and the
+leader name parsed from it. If the naming convention differs, set
+`ORG_GROUP_SUFFIX` and `ORG_GROUP_PATTERN`.
+
+**Leader name matching.** The group name and the account rarely agree exactly —
+a group called `Matt Kline - Full Team Employees Only` belongs to an account
+named `Kline, Matthew`. Name parts are compared with a prefix rule, which
+handles both the `Last, First` ordering and a shortened first name. A surname
+must still match exactly, so a wrong person is never picked. For names no rule
+can bridge (Bill/William, Bob/Robert), map them explicitly:
+
+```
+ORG_LEADER_ALIASES=Bill Waltz=wwaltz@atkore.com,Bob Smith=rsmith@atkore.com
+```
+
+Anything unmatched is reported in **Leadership Data Quality** rather than
+guessed at.
+
+### Setup
+
+Requires, as application permissions on the collection app, admin-consented
+(ADR-0004):
+
+- **`Group.Read.All`** — the leadership groups and their membership
+- **`User.Read.All`** — member properties
+
+Both are new beyond `Reports.Read.All`.
+
+### Reports
+
+| Panel | Minimum role |
+|---|---|
+| Copilot Adoption by Executive Leader | Viewer |
+| Leadership Data Quality | Analyst |
+
+Both panels drill down. Selecting a **leader** opens that leader's people with
+Copilot licence and activity status; selecting a **data quality state** opens
+the people behind it, so the underlying records can be corrected.
+
+The drill-down targets are deliberately **not listed as panels** — they are
+empty until something is selected, which reads as a broken report.
+
+Team Detail shows state only — no prompt volumes and no ranking — so it
+supports "who could we help adopt this" rather than comparing named
+individuals' productivity.
+
+### Groups, renames and exclusions
+
+Groups are discovered by **containing** `ORG_GROUP_MARKER` (default
+`Full Team Employees Only`), not by an exact name, so a group that is added,
+removed or renamed is picked up on the next collection without a code change.
+The leader is taken from immediately before the marker phrase, so a group
+renamed with a prefix still resolves correctly.
+
+`ORG_EXCLUDE_PEOPLE` omits people from leadership reporting entirely, by name
+or UPN, comma separated. It is set to the top of the organisation, whose team
+is the whole company and whose row adds nothing to a per-leader comparison. A
+name written either way round matches, so `Bill Waltz` finds `Waltz, Bill`.
+
+### Scope of what is shown
+
+The rollup is aggregate: counts and rates per leader. The drill-down adds named
+people with licence and activity **state**, deliberately without prompt volumes
+or any ranking, so it answers "who could we help adopt Copilot" rather than
+comparing individuals' output.
+
+Two protections remain on the aggregate view:
+
+- Groups below `ORG_MIN_GROUP_SIZE` (default 5) are suppressed. A leader with
+  two reports would otherwise disclose individual behaviour by arithmetic.
+- The reported population is the leadership groups' membership, so these totals
+  are smaller than the tenant-wide adoption report, which counts every licensed
+  user. That difference is expected, not a discrepancy.
+
+### Which accounts are reported
+
+The reported population is the membership of the leadership groups. That is the
+whole rule — no heuristics are needed. Service accounts, shared mailboxes, room
+and phone accounts and people without a mailbox are simply not members, so they
+never appear.
+
+One consequence worth knowing before anyone compares reports: these totals are
+**smaller than the tenant-wide Copilot Adoption figures**, which count every
+licensed user regardless of group membership. That difference is expected.

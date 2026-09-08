@@ -21,6 +21,12 @@ class Column:
     key: str
     label: str
     kind: str = "text"  # text | number | percent | date
+    # Optional drill-down: renders this cell as a link to another report in the
+    # same module, passing the value of `drill_key` as the `leader` parameter.
+    # The link is shown only to roles that may view the target report, so a
+    # Viewer is never offered a link that would answer 403.
+    drill_to: str | None = None
+    drill_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +54,9 @@ class ReportDefinition:
     # enforces it. Authorization is never left to module templates.
     minimum_role: Role = Role.VIEWER
     exportable: bool = True
+    # Reachable by link but not listed as a panel. Used for drill-down targets,
+    # which are empty and confusing when opened without a selection.
+    hidden: bool = False
 
     def __post_init__(self) -> None:
         if self.visualization not in VISUALIZATIONS:
@@ -77,10 +86,17 @@ class ReportRegistry:
         return list(self._items.values())
 
     def for_role(self, role: Role) -> list[ReportDefinition]:
-        return [d for d in self._items.values() if role >= d.minimum_role]
+        """Listed reports available to a role.
+
+        Hidden reports are drill-down targets: reachable by link, but empty and
+        confusing if opened as a panel, so they are never listed.
+        """
+        return [d for d in self._items.values()
+                if role >= d.minimum_role and not d.hidden]
 
     def for_module(self, module: str) -> list[ReportDefinition]:
-        return [d for d in self._items.values() if d.module == module]
+        return [d for d in self._items.values()
+                if d.module == module and not d.hidden]
 
 
 registry = ReportRegistry()
