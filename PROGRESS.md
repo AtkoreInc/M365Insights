@@ -3,7 +3,7 @@
 Running record of work, decisions and builds. Newest entries first.
 
 **Owner:** Tom Garner, Infrastructure Operations, Atkore International
-**Repo:** github.com/AtkoreInc/M365Insights (`teams-voice-module`). Short status: `STATUS.md`.
+**Repo:** github.com/AtkoreInc/M365Insights (`master` only). Short status: `STATUS.md`.
 **Governed by:** ADR-0001 … ADR-0009 (`docs/adr/`)
 
 ---
@@ -12,7 +12,7 @@ Running record of work, decisions and builds. Newest entries first.
 
 | | |
 |---|---|
-| **Latest build** | v29, committed `d00965f` on `teams-voice-module` (2026-12-02). Not on `master`. |
+| **Latest build** | v29, on `master` as `d00965f` (2026-12-02). Not deployed. |
 | **Portal access** | Open access, no sign-in (ADR-0007) |
 | **Role granted to visitors** | `ANALYST` |
 | **Collection identity** | App-only, client secret (cert migration outstanding — ADR-0004) |

@@ -17,7 +17,7 @@ overlapping or undoing each other. Humans read it too.
 **Start of a session**
 1. `git fetch origin` and `git status -sb`. Read the newest entries below, then `STATUS.md`.
 2. If the other tool left work **In flight**, finish or hand it back before starting new work.
-3. Work on a branch, not `master`. Name it for the work (`teams-voice-module`).
+3. Work on `master` only. Do not create or check out another branch. If `HEAD` is not `master`, check `master` out before editing.
 
 **End of a session**
 1. Commit and push. Do not leave uncommitted changes for the other tool.
@@ -31,7 +31,8 @@ overlapping or undoing each other. Humans read it too.
 - Do not put the database under an iVistaar-managed folder (lost history on 2026-11-04). `DATABASE_PATH` stays absolute.
 - Do not enable `DEMO_MODE` off a developer machine.
 - Say plainly what was **not** run or verified. Do not write "tests pass" unless they were run.
-- Do not merge to `master` or deploy to production without the owner's say-so.
+- Both tools commit on `master` and push to `origin/master`. Do not open feature branches or pull requests.
+- Do not deploy to production without the owner's say-so.
 - Line endings: Windows checkout converts LF to CRLF; the warnings are harmless.
 
 ## Tool notes
@@ -43,6 +44,13 @@ overlapping or undoing each other. Humans read it too.
 ---
 
 ## Log (newest first)
+
+### 2026-12-02 — Cursor
+- **Branch / commit:** `master`. Fast-forwarded local `master` from `a7ca661` to `8ebec88` (Teams Voice plus the handoff docs). Side branch `teams-voice-module` removed after `origin/master` has those commits. This commit changes the protocol to `master` only.
+- **Done:** Owner direction: Cursor and Claude Code both work on `master`. Updated this file, `CLAUDE.md`, `.cursor/rules/handoff.mdc`, `STATUS.md`, and the `PROGRESS.md` header.
+- **Not verified:** tests not run. Nothing deployed. Production is still the pre-v29 app until the deploy steps in `STATUS.md` are done.
+- **In flight:** none.
+- **Next:** run the tests. Deploy only if the owner asks.
 
 ### 2026-12-02 — Claude Code (Sonnet 5.5)
 - **Branch / commit:** `teams-voice-module` at `d00965f`, PR https://github.com/AtkoreInc/M365Insights/pull/1 open against `master`. Not merged.

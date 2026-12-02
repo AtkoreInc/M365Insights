@@ -4,7 +4,7 @@ Updated 2026-12-02. The running log is `PROGRESS.md`. Decisions are `docs/adr/` 
 
 ## Now
 
-- Branch `teams-voice-module` at `d00965f`, in sync with `origin/teams-voice-module` on `github.com/AtkoreInc/M365Insights`. `master` is still `a7ca661` (2026-09-08) and does not contain Teams Voice.
+- Branch `master` on `github.com/AtkoreInc/M365Insights`. Both Cursor and Claude Code work here only. Teams Voice landed in `d00965f`; the handoff docs are `8ebec88`. No side branch.
 - Working copy: `C:\Cursor Projects\m365-insights-portal`. `C:\M365 Insights` is not on this machine.
 - Build **v29**. Open access, no sign-in; visitors are Analyst (ADR-0007). Collection is a separate app-only Graph identity, still on a client secret.
 - Graph application permissions: `Reports.Read.All`, `User.Read.All`, `Group.Read.All`, `Organization.Read.All`, `CallRecords.Read.All` (last one granted 2026-11-05).
@@ -13,7 +13,7 @@ Updated 2026-12-02. The running log is `PROGRESS.md`. Decisions are `docs/adr/` 
 
 ## Recent change
 
-`d00965f` (2026-12-02), “Add Teams Voice module, call-queue health, and deploy scripts”, is the only commit on this branch that `master` does not have. 27 files, +4410 / −243.
+`d00965f` (2026-12-02), “Add Teams Voice module, call-queue health, and deploy scripts”, is on `master`. 27 files, +4410 / −243. It had been on `teams-voice-module`; that branch is gone.
 
 - New `m365insights/modules/teams_voice/`: queue health, PSTN usage, unused Teams Phone licences, phone numbers, queue volume, call quality. Migrations `0009_call_queue_health.sql` and `0010_teams_voice_usage_quality.sql`.
 - ADR-0008 (call queues are not in Graph; PowerShell export) and ADR-0009 (call records and PSTN logs). Answered vs not answered is derived, not taken from Teams admin-center analytics.
@@ -25,7 +25,7 @@ v29 is committed. `PROGRESS.md` still lists deploying it, and the one-time voice
 
 ## Still open
 
-- Deploy v29 from this branch, then run `scripts/backfill_teams_voice.py` once from the live app folder and re-run `export_call_queues.ps1` so phone numbers are in the export.
+- Deploy v29 from `master`, then run `scripts/backfill_teams_voice.py` once from the live app folder and re-run `export_call_queues.ps1` so phone numbers are in the export.
 - Check queue answered / not answered against Teams admin center for a few days (ADR-0009 decision 7).
 - Review “(No office set)” in site reports (Entra Office location missing).
 - Move the collection identity to a certificate (ADR-0004).
