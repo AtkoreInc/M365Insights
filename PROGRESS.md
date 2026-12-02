@@ -3,7 +3,7 @@
 Running record of work, decisions and builds. Newest entries first.
 
 **Owner:** Tom Garner, Infrastructure Operations, Atkore International
-**Repo:** github.com/VikAtkore/M365Insights
+**Repo:** github.com/AtkoreInc/M365Insights (`teams-voice-module`). Short status: `STATUS.md`.
 **Governed by:** ADR-0001 … ADR-0009 (`docs/adr/`)
 
 ---
@@ -12,7 +12,7 @@ Running record of work, decisions and builds. Newest entries first.
 
 | | |
 |---|---|
-| **Latest build** | v29 |
+| **Latest build** | v29, committed `d00965f` on `teams-voice-module` (2026-12-02). Not on `master`. |
 | **Portal access** | Open access, no sign-in (ADR-0007) |
 | **Role granted to visitors** | `ANALYST` |
 | **Collection identity** | App-only, client secret (cert migration outstanding — ADR-0004) |
@@ -25,7 +25,7 @@ Running record of work, decisions and builds. Newest entries first.
 
 | Purpose | Path |
 |---|---|
-| Dev / test copy | `C:\M365 Insights` (moved 2026-09-18 from `C:\m365-insights-portal\m365-insights-portal`) |
+| Dev / test copy | `C:\Cursor Projects\m365-insights-portal`. `C:\M365 Insights` is not on this machine. |
 | Staging extract | `C:\temp-portal` |
 | iVistaar source | `D:\Projects\CoPilotInsights` |
 | Deployed app | iVistaar's own app folder, with its own venv |

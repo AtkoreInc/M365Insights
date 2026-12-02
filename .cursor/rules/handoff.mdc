@@ -1,0 +1,9 @@
+---
+description: Shared handoff with Claude Code; read at session start, update at session end
+alwaysApply: true
+---
+This project is worked on by Cursor and Claude Code at different times.
+
+- At the start of every session, read `HANDOFF.md` (newest log entry and the protocol), then `STATUS.md`. Run `git fetch` and `git status -sb`.
+- At the end of every session, commit and push, then add an entry at the top of the log in `HANDOFF.md` and update `STATUS.md` if state changed.
+- Follow the rules in `HANDOFF.md`: never commit `.env`, the repo is public, state what was not verified, no merge or production deploy without the owner.
