@@ -4,7 +4,7 @@ Running record of work, decisions and builds. Newest entries first.
 
 **Owner:** Tom Garner, Infrastructure Operations, Atkore International
 **Repo:** github.com/VikAtkore/M365Insights
-**Governed by:** ADR-0001 … ADR-0007 (`docs/adr/`)
+**Governed by:** ADR-0001 … ADR-0009 (`docs/adr/`)
 
 ---
 
@@ -12,22 +12,26 @@ Running record of work, decisions and builds. Newest entries first.
 
 | | |
 |---|---|
-| **Latest build** | v23 |
+| **Latest build** | v29 |
 | **Portal access** | Open access, no sign-in (ADR-0007) |
 | **Role granted to visitors** | `ANALYST` |
 | **Collection identity** | App-only, client secret (cert migration outstanding — ADR-0004) |
-| **Graph permissions** | `Reports.Read.All`, `User.Read.All`, `Group.Read.All` |
+| **Graph permissions** | `Reports.Read.All`, `User.Read.All`, `Group.Read.All`, `Organization.Read.All`, `CallRecords.Read.All` (granted 2026-11-05) |
 | **Copilot report shape** | v2, `D180` |
-| **Modules** | Copilot Adoption, Leadership, Mailbox Health |
+| **Modules** | Copilot Adoption, Leadership, Mailbox Health, Teams Voice |
+| **Call queue export** | `scripts\export_call_queues.ps1`, run weekly by hand (interactive sign-in) |
 
 ### Where things live
 
 | Purpose | Path |
 |---|---|
-| Dev / test copy | `C:\m365-insights-portal\m365-insights-portal` (pinned — Defender ASR exclusion) |
+| Dev / test copy | `C:\M365 Insights` (moved 2026-09-18 from `C:\m365-insights-portal\m365-insights-portal`) |
 | Staging extract | `C:\temp-portal` |
 | iVistaar source | `D:\Projects\CoPilotInsights` |
 | Deployed app | iVistaar's own app folder, with its own venv |
+| **Production database** | `D:\M365InsightsData\m365insights.db` (absolute `DATABASE_PATH`, outside iVistaar's folder) |
+| Call queue export | `D:\M365InsightsData\call_queues.json` |
+| Database backups | `D:\M365InsightsBackup` |
 | Portal URL | `http://ushars19mog1:8080/apps/m365insights/` |
 
 ### Reports
@@ -44,11 +48,25 @@ Running record of work, decisions and builds. Newest entries first.
 | Leadership | Team Detail, Data Quality Detail | Viewer (drill-down, not listed) |
 | Mailbox Health | Top Mailbox Utilisation | Analyst |
 | Mailbox Health | Mailboxes At Risk | Analyst |
+| Teams Voice | Call Queue Health | Viewer |
+| Teams Voice | Call Queues | Viewer |
+| Teams Voice | Call Queue Detail | Viewer (drill-down, not listed) |
+| Teams Voice | PSTN Usage by Site | Viewer |
+| Teams Voice | PSTN Usage by User | Analyst |
+| Teams Voice | Unused Teams Phone Licences | Analyst |
+| Teams Voice | Phone Numbers | Viewer |
+| Teams Voice | Call Quality by Site / Network / Device | Viewer |
+| Teams Voice | Poor Call Detail | Analyst (drill-down, not listed) |
+| Teams Voice | Call Queue Volume | Viewer |
+| Teams Voice | Call Queue Calls | Analyst (drill-down, not listed) |
 
 ---
 
 ## Open items
 
+- [ ] **Deploy v29**, then run `scripts\backfill_teams_voice.py` once from the live app folder, and re-run `export_call_queues.ps1` so phone numbers are exported.
+- [ ] **Check queue answered / not answered** against Teams admin center queue analytics for a few days of calls (ADR-0009 decision 7).
+- [ ] **Review "(No office set)"** in the site reports - users missing Office location in Entra ID.
 - [ ] **Migrate to certificate credentials** for the collection identity (ADR-0004).
 - [ ] **Obtain an internal-CA certificate** and terminate TLS at the gateway. Then set `AUTH_MODE=entra`, register the HTTPS redirect URI, and set `SESSION_COOKIE_SECURE=true`.
 - [ ] **Confirm leadership acceptance** of the open-access risk recorded in ADR-0007.
@@ -56,18 +74,200 @@ Running record of work, decisions and builds. Newest entries first.
 - [ ] **Delete the portal sign-in app registration** (`6a1ef2e4-…`) — unused under open access.
 - [ ] **Verify mailbox collection** has run at least once and the utilisation report shows real data.
 - [ ] Decide on the `executiveLeader` org-hierarchy rollup (see 2026-08-27 entry).
+- [ ] **Schedule the call queue export** weekly in Task Scheduler (`pwsh -File D:\Projects\CoPilotInsights\scripts\export_call_queues.ps1 -Auth Secret`) and subscribe to Call Queue Health.
+- [ ] **Decide on unattended call queue export**: assign Teams Administrator (or Teams Communications Administrator) to the collection service principal, install PowerShell 7 on the server, then schedule `-Auth Secret`.
 - [ ] Consider updating `seed.py` to generate chat and prompt data for local testing.
 
 ### Parked
 
-- **Teams call queue reporting.** Blocked on a PowerShell assembly conflict, not
-  on the portal. To resume: run the export under PowerShell 7 (`pwsh`), confirm
-  the Entra directory role is assigned to the collection service principal, then
-  redeploy from the v12 package. See the 2026-09-02 log entry.
+Nothing parked. Call queue reporting resumed in v26 (see 2026-11-04).
 
 ---
 
 ## Log
+
+### 2026-11-05 — CallRecords.Read.All granted
+
+`CallRecords.Read.All` (application) added to the collection app and
+admin-consented. Next: deploy v29, run `scripts\backfill_teams_voice.py` once
+from the live app folder, re-run the call queue export for phone numbers.
+No code change; build remains v29.
+
+### 2026-11-05 — Teams Voice: PSTN usage, licences, numbers, queue volume and call quality (build v29)
+
+Added four report areas to the Teams Voice module, governed by new ADR-0009.
+
+- **PSTN usage by site and user** - `getPstnCalls` and
+  `getDirectRoutingCalls`, one UTC day per period, re-looked 3 days. Site is
+  the Entra ID Office location. Minutes, international minutes, charges.
+- **Unused Teams Phone licences** - Teams Phone / calling plan holders from
+  `assignedPlans` (plan names from `subscribedSkus`) with no PSTN calls in 90
+  days, plus disabled accounts still licensed. Teams-to-Teams call count from
+  the Teams usage report. Flagged provisional until 90 days of history exist.
+- **Phone numbers** - `export_call_queues.ps1` now also exports
+  `Get-CsPhoneNumberAssignment` (schema 3). Report shows unassigned numbers,
+  numbers held by leavers and numbers not used in 90 days.
+- **Call queue volume** - call records matched to queues by resource account
+  object id (new `cq_queue.resource_account_ids`). Answered = a person other
+  than the caller connected with audio. Offered, answered, not answered,
+  answer rate, average / longest wait, average talk.
+- **Call quality by site, network and device** - per-person audio legs from
+  call record sessions, poor by Call Quality Dashboard thresholds. Drill to the
+  poor calls.
+
+Platform change: collector fetchers that declare a second parameter now
+receive the period being collected. Existing fetchers unaffected.
+
+New: migration `0010_teams_voice_usage_quality.sql` (5 tables + 1 column,
+additive), `calls.py`, `directory.py`, `voice_reports.py`,
+`scripts/backfill_teams_voice.py`, `tests/test_teams_voice_calls.py` (13
+tests), ADR-0009, `.env.example` VOICE_* settings, DEPLOYMENT.md section.
+
+**Permissions decision:** only `CallRecords.Read.All` is new. The app's Teams
+Administrator directory role does not cover Graph call records - that role
+authorises Teams PowerShell (the export), not Graph application APIs.
+`Reports.Read.All` was already held.
+
+Retention: PSTN and queue calls 400 days, quality legs 180 days, pruned daily.
+
+### 2026-11-04 — Production deploy of v28; database moved out of iVistaar's folder
+
+**Incident.** After deploying v28, the dashboards showed no history. The
+database lived at `D:\iVistaar\apps\m365insights\data\m365insights.db`
+(relative `DATABASE_PATH`), inside iVistaar's app folder. The likely cause is
+iVistaar rebuilding that folder on deploy, after which the app started on a
+new, empty database. The deploy script itself does not write to the database.
+Moving the database out had been recommended earlier, then deferred - the
+wrong call.
+
+**Recovery.** Restored from the backup the deploy script took
+(`D:\M365InsightsBackup`, 43.7 MB) to `D:\M365InsightsData\m365insights.db`,
+and set `DATABASE_PATH=D:\M365InsightsData\m365insights.db` in both
+`D:\Projects\CoPilotInsights\.env` and the live app's `.env`. History
+confirmed restored. No iVistaar deploy can now remove the database.
+
+**Call queues.** Export run unattended as the collection app
+(`pwsh -File scripts\export_call_queues.ps1 -Auth Secret`) after granting the
+app its Teams directory role; collected with
+`.\venv\Scripts\python.exe scripts\collect_now.py teams_voice` from the live
+app folder. Teams Voice now shows data.
+
+**Rule from here:** before any deploy, confirm `DATABASE_PATH` is absolute and
+outside every folder iVistaar manages.
+
+### 2026-11-04 — Safe production deploy script; package no longer carries .env (build v28)
+
+Production database located at `D:\iVistaar\apps\m365insights\data\m365insights.db`
+(43.7 MB). `DATABASE_PATH` in `D:\Projects\CoPilotInsights\.env` is the
+relative `data/m365insights.db`, which resolves inside iVistaar's app folder,
+not the source folder. Moving it out (absolute path under `D:\M365InsightsData`)
+deferred - history has survived every iVistaar deploy since August.
+
+- Packages no longer include `.env`. Extracting a zip straight over a live
+  folder can no longer replace production settings. `.env.example` remains.
+- New `scripts/deploy_production.ps1`: backs up the live database and checks
+  the size matches (stops without deploying if not), copies code with
+  `robocopy /E` excluding data, databases and `.env`, then appends any missing
+  call queue settings to the `.env` files after backing them up. Never writes
+  to the database.
+- No code change to the portal itself since v27.
+
+### 2026-11-04 — Call queue export returned names only; fixed (build v27)
+
+First real run of the v26 export: 107 queues collected, 0 agents. Cause: the
+export called `Get-CsCallQueue -ExcludeContent`, which Microsoft documents as
+returning only each queue's name and id - no agents, users, groups or resource
+accounts. It was added to keep paging light; it stripped everything the report
+needs.
+
+- Export: `-ExcludeContent` removed (paging and `-Sort Name` kept). New guard:
+  if every queue comes back with no agents and no resource account, the script
+  stops without writing, leaving the previous export in place.
+- Portal: if the latest export has no agents or resource accounts for any
+  queue, Call Queue Health and Call Queues say the export is incomplete
+  instead of reporting every queue as empty.
+- Test added for the names-only case (9 Teams Voice tests).
+- Re-running the export and collection the same day replaces the bad
+  2026-11-04 period; no clean-up needed.
+
+### 2026-11-04 — Teams Voice: Call Queue Health (build v26)
+
+**Why:** users leave and stay assigned to call queues. Nothing removes them,
+so several queues have ended up empty or full of terminated users.
+
+**Re-checked:** call queues are still not in Microsoft Graph. `Get-CsCallQueue`
+remains the only source. Recorded in ADR-0008 (new).
+
+**Approach - manual first.** The September attempt (v9-v12) failed on
+unattended PowerShell sign-in. This time the export defaults to interactive
+sign-in, run weekly by hand; the portal does the rest.
+
+- `scripts/export_call_queues.ps1` - rewritten. Pages past the 100-queue
+  default (the v12 script did not), `-Auth Interactive | Secret | Certificate`,
+  records how each agent is assigned (Direct / Group / Channel) and opt-in,
+  writes atomically to `CALL_QUEUE_EXPORT_PATH`. Works in 5.1 and 7 for
+  interactive; app sign-in needs 7.
+- New module `teams_voice`: two collectors read the export; every member is
+  checked against Entra ID **daily** (Active / Disabled / Deleted / Unknown),
+  so a leaver shows the day after their account is disabled even if the
+  export is a week old. A failed lookup is Unknown, never "departed".
+- Reports: **Call Queue Health** (issues: no agents, everyone left or opted
+  out, group with no members, departed users assigned, single working agent,
+  no resource account, unchecked agents, stale export), **Call Queues** (every
+  queue with health, routing, counts, resource account, number, overflow,
+  timeout), hidden **Call Queue Detail** drill-down.
+- "Departed" = disabled or deleted account. Departed people assigned via a
+  group are flagged "remove from the assigned group".
+- Migration 0009: new tables `cq_queue`, `cq_agent` (IF NOT EXISTS). Old v12
+  `call_queue` tables, if present, are untouched.
+- Missing export = skip, not failure, in both the daily job and
+  `collect_now.py` (new generic `skip_reason()` hook).
+- Settings: `CALL_QUEUE_EXPORT_PATH`, `CALL_QUEUE_MAX_AGE_HOURS` (192).
+- Tests: `tests/test_teams_voice.py` (8).
+- Also corrected "Latest build" in Current state, which had been left at v24.
+
+### 2026-09-18 — Dev copy moved to `C:\M365 Insights`
+
+The working copy now lives at `C:\M365 Insights`, not
+`C:\m365-insights-portal\m365-insights-portal`. Deploy commands updated
+throughout.
+
+Two consequences to check at the new location:
+
+- **The Defender ASR exclusion** was pinned to the old exact path. Confirm it
+  covers `C:\M365 Insights`, or the app is running outside it.
+- **The folder name contains a space.** Quote the path in any scheduled task,
+  shortcut or script that references it, or the argument is split.
+
+A virtual environment is per-folder and is not copied by the deploy (`/XD
+.venv`), so the new location needs its own:
+
+```
+cd "C:\M365 Insights"
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt -r requirements-dev.txt
+```
+
+### 2026-09-18 — Period badge shows the window, not the date (build v24)
+
+The badge read "Period: 2026-09-18", which is when the data was gathered - and
+that was already on the "Collected" badge beside it. It now states the window
+the numbers actually cover:
+
+| Module | Badge |
+|---|---|
+| Copilot Adoption | Period: 180 days |
+| Mailbox Health | Period: 7 days |
+| Leadership | Period: Current |
+
+The window is read from the **collector registry** at render time rather than
+stored, so changing `COPILOT_REPORT_PERIOD` updates the badge on the next
+restart and the two can never disagree. "Current" is used for a point-in-time
+snapshot such as the directory, since that is not a window at all. A module with
+several collectors lists each.
+
+The exact reporting date is kept as a tooltip on the badge, so nothing is lost.
 
 ### 2026-09-08 — Leader lookup by any name part; attribute validation (build v23)
 
@@ -687,7 +887,7 @@ Recurring environment issues encountered and resolved:
 never move or rename it (Defender ASR exclusion is pinned to the exact path):
 
 ```powershell
-robocopy "C:\temp-portal\m365-insights-portal" "C:\m365-insights-portal\m365-insights-portal" `
+robocopy "C:\temp-portal\m365-insights-portal" "C:\M365 Insights" `
   /E /XD .venv venv data .git __pycache__ .pytest_cache /XF .env
 ```
 

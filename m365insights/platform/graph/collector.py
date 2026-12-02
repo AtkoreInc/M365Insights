@@ -44,7 +44,12 @@ class CollectorDefinition:
     # It receives the shared Graph client and returns the raw payload for the
     # parser. Modules still never construct their own Graph access; the
     # client is handed to them (ADR-0003).
-    fetcher: Callable[[Any], Any] | None = None
+    #
+    # A fetcher that declares a second parameter also receives the period
+    # being collected (YYYY-MM-DD). Day-keyed datasets such as Teams call
+    # records need it to ask Graph for that day; fetchers that take only the
+    # client are called exactly as before.
+    fetcher: Callable[..., Any] | None = None
 
     @property
     def name(self) -> str:
@@ -105,7 +110,7 @@ class CollectorService:
         try:
             client = self._client_factory(definition.graph_version)
             if definition.fetcher is not None:
-                raw = definition.fetcher(client)
+                raw = _call_fetcher(definition.fetcher, client, target_period)
             else:
                 raw = client.get_report_csv(definition.graph_endpoint)
             rows = definition.parser(raw)
@@ -146,6 +151,19 @@ class CollectorService:
             target = (today - timedelta(days=offset)).isoformat()
             results.append(self.run(definition, period=target))
         return results
+
+
+def _call_fetcher(fetcher: Callable[..., Any], client: Any, period: str) -> Any:
+    """Call a fetcher with the period when it asks for one."""
+    import inspect
+
+    try:
+        parameters = inspect.signature(fetcher).parameters
+    except (TypeError, ValueError):
+        return fetcher(client)
+    if len(parameters) >= 2:
+        return fetcher(client, period)
+    return fetcher(client)
 
 
 def _reported_period(rows: Sequence[dict]) -> str | None:

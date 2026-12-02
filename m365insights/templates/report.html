@@ -35,7 +35,13 @@
 {# ADR-0006: freshness is always visible; ADR-0003 restatement means recent
    periods are provisional. #}
 <div class="d-flex gap-2 flex-wrap mb-3 small">
-  <span class="badge bg-secondary">Period: {{ freshness.reporting_period or 'n/a' }}</span>
+  {# The window the numbers cover, not the date they were gathered - that is
+     the "Collected" badge beside it. The exact reporting date is kept as a
+     tooltip so it is still available without cluttering the page. #}
+  <span class="badge bg-secondary"
+        {% if freshness.reporting_period %}title="Reporting period {{ freshness.reporting_period }}"{% endif %}>
+    Period: {{ freshness.window or freshness.reporting_period or 'n/a' }}
+  </span>
   <span class="badge bg-secondary">Collected: {{ freshness.collected_utc or 'never' }}</span>
   {% if freshness.provisional %}
     <span class="badge bg-warning text-dark" title="Microsoft restates recent reporting periods">Provisional</span>

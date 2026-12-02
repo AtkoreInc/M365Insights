@@ -121,6 +121,15 @@ def main(module_filter: str | None = None, period: str | None = None) -> int:
         collected_any = False
 
         for definition in definitions:
+            # A module may say up front that there is nothing to collect yet
+            # (Teams Voice before its first PowerShell export). That is a
+            # skip, not a failure, and records no failed run.
+            source = sys.modules.get(getattr(definition.fetcher, "__module__", ""))
+            check = getattr(source, "skip_reason", None)
+            reason = check() if callable(check) else None
+            if reason:
+                print(f"  {definition.dataset}: skipped - {reason}")
+                continue
             try:
                 if period:
                     results = [service.run(definition, period=period)]

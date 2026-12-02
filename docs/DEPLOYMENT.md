@@ -356,3 +356,142 @@ never appear.
 One consequence worth knowing before anyone compares reports: these totals are
 **smaller than the tenant-wide Copilot Adoption figures**, which count every
 licensed user regardless of group membership. That difference is expected.
+
+
+## Local development copy
+
+The working copy lives at `C:\M365 Insights`. The folder name contains a space,
+so quote the path in any scheduled task, shortcut or script that refers to it.
+
+A virtual environment belongs to its folder and is deliberately excluded from
+the deploy copy (`/XD .venv`), so a new or moved location needs its own:
+
+```
+cd "C:\M365 Insights"
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt -r requirements-dev.txt
+python run.py
+```
+
+Confirm `Get-Command python` resolves inside `.venv` before installing —
+a prompt showing `(.venv)` can persist after the folder it refers to has gone,
+and the packages then land in the global interpreter instead.
+
+**If the app folder is moved,** check that the Microsoft Defender attack surface
+reduction exclusion still covers the new path. It is pinned to an exact
+location, not inherited.
+
+
+## Teams Voice module
+
+Finds call queues that will not be answered: queues with no agents, queues
+whose agents have all left, departed users still assigned, single-agent queues
+and queues with no resource account. See ADR-0008 for why this uses an export
+file rather than Graph.
+
+### How the data gets in
+
+1. **Export** - `scripts\export_call_queues.ps1` reads every queue with Teams
+   PowerShell (`Get-CsCallQueue`, paged past the default 100) and writes
+   `CALL_QUEUE_EXPORT_PATH`.
+2. **Collect** - the daily `teams_voice.collect` job reads the file and checks
+   every member against Entra ID: Active, Disabled, Deleted or Unknown. Status
+   is re-checked daily, so someone disabled after the export is still caught.
+   Until the first export exists, the job skips without logging a failure.
+
+### Running the export (weekly, by hand)
+
+In PowerShell 7 (`pwsh`) with the MicrosoftTeams module, as a Teams
+administrator:
+
+```
+cd "C:\M365 Insights"
+.\scripts\export_call_queues.ps1
+.\.venv\Scripts\python.exe scripts\collect_now.py teams_voice
+```
+
+The second line is optional - the daily job picks the file up anyway.
+
+**The export and the live app must agree on the file.** Set
+`CALL_QUEUE_EXPORT_PATH` to the same absolute path (for example
+`D:\M365InsightsData\call_queues.json`) in the `.env` of both the copy you run
+the script from and the live iVistaar app.
+
+### Running it unattended (later)
+
+`-Auth Secret` (or `-Auth Certificate`) signs in as the collection app so the
+export can be a scheduled task. It needs, in addition to the current
+permissions:
+
+- `Organization.Read.All` application permission (already granted), and
+- a Microsoft Entra directory role on the app's service principal (Teams
+  Administrator, or Teams Communications Administrator). Teams PowerShell
+  authorises from the role; without it the export connects and returns no
+  queues.
+
+Run it under PowerShell 7. Windows PowerShell 5.1 fails app sign-in with
+`Could not load file or assembly Microsoft.IdentityModel.JsonWebTokens`.
+
+### Reports
+
+| Report | Shows |
+|---|---|
+| Call Queue Health | One row per issue type, what to do, and how many queues / people. Select an issue to see them. |
+| Call Queues | Every queue: health, routing, agents (assigned / working / departed), how agents are assigned, resource account, number, overflow and timeout. Select a queue for its members. |
+
+"Departed" means the account is disabled or deleted. "Working" means an
+active account that has not opted out of the queue. A departed person assigned
+through a group is flagged with "remove from the assigned group" - removing
+them from the queue directly would not stick.
+
+Schedule **Call Queue Health** weekly from Subscriptions to email the list.
+
+### Usage, licences, numbers, queue volume and call quality (v29, ADR-0009)
+
+**One new permission:** grant the collection app the Microsoft Graph
+**application** permission `CallRecords.Read.All` and admin-consent it. The
+app's Teams Administrator directory role does not stand in for it: call
+records and PSTN logs are served only to apps holding the Graph permission.
+`Reports.Read.All`, `User.Read.All` and `Organization.Read.All` are already
+held. Until it is granted, the call reports say so and everything else in the
+module keeps working.
+
+**After granting it, load history once** (from the live app folder):
+
+```
+.\venv\Scripts\python.exe scripts\backfill_teams_voice.py
+```
+
+90 days of PSTN calls and the last 30 days of call records (all Microsoft
+keeps). Call records cost one Graph request per call, so a busy day takes a
+few minutes; progress is printed per day. Safe to re-run.
+
+**Re-run the call queue export** (`export_call_queues.ps1`, v29 or later) so it
+includes phone numbers (`Get-CsPhoneNumberAssignment`). The collection app's
+Teams Administrator role covers it.
+
+Daily, `teams_voice.collect` then re-reads the last 3 days of PSTN calls and
+the last day of call records (Microsoft publishes them late), prunes call
+detail past its retention (400 days; quality 180 days) and re-checks licences.
+
+| Report | Shows | Role |
+|---|---|---|
+| PSTN Usage by Site | Calls, minutes, international minutes and charges per office, last 30 days. Select a site for its users. | Viewer |
+| PSTN Usage by User | The same per person. | Analyst |
+| Unused Teams Phone Licences | Licensed users with no PSTN calls in 90 days, and disabled accounts still licensed. | Analyst |
+| Phone Numbers | Unassigned numbers, numbers held by leavers, numbers not used in 90 days. | Viewer |
+| Call Quality by Site / Network / Device | Poor audio rate and main causes. Select a row for the poor calls (Analyst). | Viewer |
+| Call Queue Volume | Offered, answered, not answered, answer rate and wait per queue. Select a queue for its calls (Analyst). | Viewer |
+
+**Site** is the user's *Office location* in Entra ID. People with none are
+grouped under "(No office set)" - that row is also a data quality list.
+
+**Poor audio** uses Microsoft's Call Quality Dashboard thresholds: jitter over
+30 ms, packet loss over 10%, round trip over 500 ms, over 7% of audio
+concealed, or degradation over 1.0, measured on what each person heard.
+
+**Queue answered / not answered** is derived from call records: a call is
+answered when a person other than the caller connected with audio. Check a few
+days against the Teams admin center queue analytics after go-live; see
+ADR-0009.

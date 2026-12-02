@@ -20,6 +20,55 @@ class Freshness:
     provisional: bool
     pseudonymized: bool
     stale: bool
+    # The length of the window the data covers, in words - "28 days". Taken
+    # from the collector that produced it, so the page states what the numbers
+    # actually measure rather than only when they were gathered.
+    window: str | None = None
+
+
+# Graph usage reports express their window as a period code: D7, D28, D180,
+# ALL. Datasets that are a point-in-time snapshot rather than a window use
+# "current".
+_WINDOW_WORDS = {"ALL": "All time", "CURRENT": "Current"}
+
+
+def describe_window(code: str | None) -> str | None:
+    """Turn a collector period code into words. D28 -> "28 days"."""
+    if not code:
+        return None
+    code = str(code).strip().upper()
+    # A module with several collectors can report more than one window.
+    if "," in code:
+        parts = [describe_window(part) for part in code.split(",")]
+        return ", ".join(p for p in parts if p)
+    if code in _WINDOW_WORDS:
+        return _WINDOW_WORDS[code]
+    if code.startswith("D") and code[1:].isdigit():
+        days = int(code[1:])
+        return f"{days} day" if days == 1 else f"{days} days"
+    return code
+
+
+def collection_window(module: str) -> str | None:
+    """The period code of the collector behind a module's reports.
+
+    Read from the collector registry rather than stored, so the badge cannot
+    drift out of step with what was actually requested from Graph. Where a
+    module has several collectors with different windows, they are listed.
+    """
+    from ..graph.collector import registry as collector_registry
+
+    codes = []
+    for definition in collector_registry.all():
+        if definition.module == module and definition.period:
+            code = str(definition.period).strip().upper()
+            if code not in codes:
+                codes.append(code)
+    if not codes:
+        return None
+    if len(codes) == 1:
+        return codes[0]
+    return ", ".join(codes)
 
 
 class ReportEngine:
@@ -82,4 +131,5 @@ class ReportEngine:
             except ValueError:
                 stale = True
 
-        return Freshness(period, collected, provisional, pseudonymized, stale)
+        return Freshness(period, collected, provisional, pseudonymized, stale,
+                         describe_window(collection_window(definition.module)))

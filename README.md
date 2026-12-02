@@ -110,7 +110,9 @@ is a governance conversation, not a ticket. Start it early.
 - Emit the `groups` claim in the ID token
 
 **Registration 2 — data collection (application)**
-- Application permission: `Reports.Read.All` (read-only), admin-consented
+- Application permissions (read-only, admin-consented): `Reports.Read.All`,
+  `User.Read.All`, `Group.Read.All`, `Organization.Read.All`, and
+  `CallRecords.Read.All` for Teams Voice call reporting (ADR-0009)
 - Certificate credentials preferred over a client secret
 - Used only by the collector; never by the portal session
 

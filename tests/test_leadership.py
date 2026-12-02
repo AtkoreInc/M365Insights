@@ -718,3 +718,31 @@ def test_a_valid_attribute_value_is_not_reported(db):
     seed(db, payload)
     rows = reports.load_hierarchy_health(db)["rows"]
     assert rows[0]["issue"] == "No issues found"
+
+
+# --- Period badge --------------------------------------------------------
+
+def test_period_badge_states_the_window_not_the_date():
+    """"Period: 2026-09-18" says when data was gathered, not what it covers."""
+    from m365insights.platform.reporting.engine import describe_window
+
+    assert describe_window("D28") == "28 days"
+    assert describe_window("D180") == "180 days"
+    assert describe_window("D1") == "1 day"
+    assert describe_window("ALL") == "All time"
+    # A point-in-time snapshot is not a window.
+    assert describe_window("current") == "Current"
+    assert describe_window(None) is None
+
+
+def test_window_is_read_from_the_collector():
+    """Read from the registry rather than stored, so the badge cannot drift
+    out of step with what was actually requested from Graph."""
+    from m365insights.platform.graph.collector import registry
+    from m365insights.platform.reporting.engine import (collection_window,
+                                                        describe_window)
+
+    registry.register(group_source.DEFINITION) if (
+        group_source.DEFINITION.name not in
+        {d.name for d in registry.all()}) else None
+    assert describe_window(collection_window("leadership")) == "Current"
