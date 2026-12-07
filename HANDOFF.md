@@ -45,6 +45,15 @@ overlapping or undoing each other. Humans read it too.
 
 ## Log (newest first)
 
+### 2026-12-07 — Claude Code (Sonnet 5.5)
+- **Branch:** `master`. Tests only; no application code changed.
+- **Why:** a review found the suite red on `master` (27 failed, 9 errors, 154 passed). Fixed to **188 passed, 0 failed** (`pytest`, fresh venv, Python 3.12).
+- **Leadership tests (20):** they tested the set-containment hierarchy that was removed on 2026-09-08 ("No tree, no set containment, no descendants walk", `PROGRESS.md`). `nested_orgs()` was never committed. Rewrote them to the current flat-group contract and added `nested_orgs()` back as a fixture; `seed_rollup` now dedupes people across groups. Removed two tests that contradicted the deliberately narrow quality report.
+- **Open-access tests (14):** the module, report and collector registries are process-global and refuse a second registration, so every `create_app()` after the first failed. `build()` now clears them first. Production creates one app per process and is unaffected. Two tests also used `/copilot_adoption/`; the real path is `/modules/copilot_adoption/`.
+- **CSV export test:** sliced before stripping the BOM. Test bug, not an export bug.
+- **Not fixed (review findings still open):** 21 known vulnerabilities in pinned dependencies (pip-audit); no CSRF or security headers; no CI; no spreadsheet-formula guard on CSV/Excel export; PDF header values unescaped; `_derive_parents` in `leadership/groups.py` is now dead code.
+- **Next:** add CI so this cannot go red unnoticed; then dependency bumps.
+
 ### 2026-12-02 — Cursor
 - **Branch / commit:** `master`. Fast-forwarded local `master` from `a7ca661` to `8ebec88` (Teams Voice plus the handoff docs). Side branch `teams-voice-module` removed after `origin/master` has those commits. This commit changes the protocol to `master` only.
 - **Done:** Owner direction: Cursor and Claude Code both work on `master`. Updated this file, `CLAUDE.md`, `.cursor/rules/handoff.mdc`, `STATUS.md`, and the `PROGRESS.md` header.

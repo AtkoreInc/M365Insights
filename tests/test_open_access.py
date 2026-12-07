@@ -6,7 +6,23 @@ from m365insights.config import Config
 from m365insights.platform.auth.roles import Role
 
 
+def _reset_global_registries():
+    """Start each app from empty module, report and collector registries.
+
+    Those registries are process-global and refuse a second registration. In
+    production one app is created per process, so they are only populated once;
+    a test suite builds many apps in one process and must clear them first.
+    """
+    from m365insights.platform.graph.collector import registry as collectors
+    from m365insights.platform.modules.registry import registry as modules
+    from m365insights.platform.reporting.definitions import registry as reports
+
+    for registry in (collectors, modules, reports):
+        registry._items.clear()
+
+
 def build(tmp_path, **overrides):
+    _reset_global_registries()
     config = Config()
     config.secret_key = "test-key"
     config.database_path = str(tmp_path / "test.db")
@@ -114,7 +130,7 @@ def test_module_home_lists_reports_instead_of_redirecting(client):
     """Regression: the module home used to redirect to its first report, which
     made the breadcrumb's "Back to <Module>" link return the user to the page
     they were leaving."""
-    response = client.get("/copilot_adoption/")
+    response = client.get("/modules/copilot_adoption/")
     assert response.status_code == 200
     assert b"Copilot Adoption Trend" in response.data
 
@@ -125,7 +141,7 @@ def test_back_link_from_a_report_leaves_that_report(client):
     assert response.status_code == 200
     assert b"Back to Copilot Adoption" in response.data
 
-    followed = client.get("/copilot_adoption/", follow_redirects=True)
+    followed = client.get("/modules/copilot_adoption/", follow_redirects=True)
     # Landing on the module page must not land back on the trend report.
     assert b"Licensed users, active users and adoption rate over time." in followed.data
     assert b'id="reportChart"' not in followed.data

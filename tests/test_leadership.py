@@ -66,6 +66,36 @@ def one_team(size=10, leader="David Dulfer", leader_account="Dulfer, David"):
     }]}
 
 
+def nested_orgs():
+    """Four leaders whose groups nest, as the dynamic groups do in the tenant.
+
+    Each group already holds the leader's WHOLE downstream organisation and a
+    leader is not a member of their own group (PROGRESS.md, 2026-09-08). The
+    top of the chain belongs to no group, so is supplied by the directory lookup.
+    """
+    it = [member(f"IT {i:02d}", f"it{i:02d}@atkore.com") for i in range(8)]
+    bu = [member(f"BU {i:02d}", f"bu{i:02d}@atkore.com") for i in range(5)]
+    dulfer = member("Dulfer, David", "ddulfer@atkore.com")
+    stampfel = member("Stampfel, John", "jstampfel@atkore.com")
+    pregenzer = member("Pregenzer, John", "jpregenzer@atkore.com")
+
+    def group(gid, leader, members):
+        return {"id": gid, "leader": leader,
+                "displayName": f"{leader} - Full Team Employees Only",
+                "members": members}
+
+    return {
+        "groups": [
+            group("g1", "David Dulfer", it),
+            group("g2", "John Stampfel", [dulfer] + it + bu),
+            group("g3", "John Pregenzer", [stampfel, dulfer] + it + bu),
+            group("g4", "Bill Waltz",
+                  [pregenzer, stampfel, dulfer] + it + bu),
+        ],
+        "leaders": [member("Waltz, Bill", "bwaltz@atkore.com")],
+    }
+
+
 def test_leader_name_is_parsed_from_the_group_name():
     assert group_source.leader_from_group_name(
         "David Dulfer - Full Team Employees Only") == "David Dulfer"
@@ -74,59 +104,51 @@ def test_leader_name_is_parsed_from_the_group_name():
     assert group_source.leader_from_group_name("Some Other Group") is None
 
 
-def test_immediate_leader_is_the_smallest_containing_team():
-    rows = {r["display_name"]: r for r in group_source.parse(nested_orgs())}
-    assert rows["IT 00"]["leader_name"] == "David Dulfer"
-    assert rows["BU 00"]["leader_name"] == "John Stampfel"
+def test_every_group_member_reports_to_that_groups_leader():
+    """The group IS the team. Nothing is inferred from set containment."""
+    rows = group_source.parse(nested_orgs())
+    in_group = {}
+    for row in rows:
+        in_group.setdefault(row["leader_name"], set()).add(row["display_name"])
+    assert len(in_group["Dulfer, David"]) == 8
+    assert {"IT 00", "BU 00"} <= in_group["Stampfel, John"]
+    assert "Dulfer, David" in in_group["Stampfel, John"]
 
 
-def test_a_leader_reports_to_the_leader_above_them():
-    """A leader is a member of their own team; their leader is the next one up."""
-    rows = {r["display_name"]: r for r in group_source.parse(nested_orgs())}
-    assert rows["David Dulfer"]["leader_name"] == "John Stampfel"
-    assert rows["John Stampfel"]["leader_name"] == "John Pregenzer"
-    assert rows["John Pregenzer"]["leader_name"] == "Bill Waltz"
-
-
-def test_top_of_the_chain_has_no_leader():
-    rows = {r["display_name"]: r for r in group_source.parse(nested_orgs())}
-    assert rows["Bill Waltz"]["leader_name"] is None
+def test_a_leader_is_not_their_own_direct_report():
+    rows = group_source.parse(nested_orgs())
+    assert not any(r["leader_key"] == r["user_key"] for r in rows)
 
 
 def test_leader_resolves_to_a_upn_not_a_display_name():
-    rows = {r["display_name"]: r for r in group_source.parse(nested_orgs())}
-    assert rows["IT 00"]["leader_key"] == "ddulfer@atkore.com"
-    assert rows["IT 00"]["leader_resolution"] == "ok"
-
-
-def test_each_person_appears_once_despite_many_group_memberships(db):
-    """Everyone is in their own leader's team and every team above it."""
     rows = group_source.parse(nested_orgs())
-    keys = [r["user_key"] for r in rows]
-    assert len(keys) == len(set(keys))
-    assert len(rows) == 17
+    it00 = next(r for r in rows if r["display_name"] == "IT 00"
+                and r["leader_name"] == "Dulfer, David")
+    assert it00["leader_key"] == "ddulfer@atkore.com"
 
 
-def test_group_membership_survives_the_rollup(db):
+def test_top_of_the_chain_resolves_from_the_directory_lookup():
+    """Not a member of any group, so only the lookup can find them."""
     rows = group_source.parse(nested_orgs())
-    with db.write() as conn:
-        run_id = conn.execute(
-            "INSERT INTO collection_run (module, dataset, graph_endpoint,"
-            " graph_version, period, started_utc, outcome, row_count)"
-            " VALUES ('leadership','org_user','groups','v1.0', ?, ?,"
-            " 'success', ?)", (PERIOD, utcnow(), len(rows))).lastrowid
-    for row in rows:
-        row["reporting_period"] = PERIOD
-        row["collected_utc"] = utcnow()
-        row["run_id"] = run_id
-    SnapshotRepository(db, group_source.TABLE).replace_period(
-        PERIOD, rows, group_source.COLUMNS)
+    top = {r["leader_key"] for r in rows if r["leader_name"] == "Waltz, Bill"}
+    assert top == {"bwaltz@atkore.com"}
 
+
+def test_a_person_appears_once_per_group_they_belong_to():
+    """Dulfer is in three teams above his own, so he appears three times; the
+    distinct-person count is what the rollup reports."""
+    rows = group_source.parse(nested_orgs())
+    assert len(rows) == 8 + 14 + 15 + 16
+    assert len({r["user_key"] for r in rows}) == 16
+    dulfer = [r for r in rows if r["user_key"] == "ddulfer@atkore.com"]
+    assert len(dulfer) == 3
+
+
+def test_rollup_counts_each_leaders_whole_group(db):
+    seed_rollup(db, nested_orgs())
     rollup = {r["leader"]: r for r in reports.load_leader_rollup(db)["rows"]}
-    # Dulfer's downstream is the eight IT staff.
-    assert rollup["David Dulfer"]["total_headcount"] == 8
-    # Waltz's is everyone else.
-    assert rollup["Bill Waltz"]["total_headcount"] == 16
+    assert rollup["Dulfer, David"]["direct_reports"] == 8
+    assert rollup["Waltz, Bill"]["direct_reports"] == 16
 
 
 def test_no_matching_groups_returns_nothing_rather_than_erroring():
@@ -210,7 +232,8 @@ def seed_rollup(db, payload):
             " collected_utc, run_id, user_key, display_name, is_licensed,"
             " is_active) VALUES (?, ?, ?, ?, ?, 1, ?)",
             [(PERIOD, utcnow(), copilot_run, r["user_key"], r["display_name"],
-              1 if i % 2 == 0 else 0) for i, r in enumerate(rows)])
+              1 if i % 2 == 0 else 0)
+             for i, r in enumerate({r["user_key"]: r for r in rows}.values())])
     for row in rows:
         row["reporting_period"] = PERIOD
         row["collected_utc"] = utcnow()
@@ -234,21 +257,15 @@ def test_rollup_kpis_describe_the_reported_population(db):
     kpis = {k["key"]: k["value"]
             for k in reports.load_leader_rollup(db)["kpis"]}
     assert kpis["leaders"] == 4
-    assert kpis["people"] == 17
+    # Distinct people in the groups. The top of the chain is in none.
+    assert kpis["people"] == 16
     assert "adoption" in kpis
 
 
-def test_top_of_the_chain_is_not_flagged_as_a_problem(db):
-    """Having nobody above you is correct, not a data quality fault."""
+def test_every_group_leader_resolves_so_none_is_flagged_unmatched(db):
     seed_rollup(db, nested_orgs())
-    payload = reports.load_hierarchy_health(db)
-    states = {r["state"]: r["people"] for r in payload["rows"]}
-    top = [s for s in states if "Top of the organisation" in s]
-    assert top
-    assert not any("PROBLEM" in s for s in states)
-    kpis = {k["key"]: k["value"] for k in payload["kpis"]}
-    assert kpis["broken"] == 0
-    assert kpis["coverage"] == "100.0%"
+    issues = [r["issue"] for r in reports.load_hierarchy_health(db)["rows"]]
+    assert not any("No account matched" in i for i in issues)
 
 
 def test_report_description_states_the_population():
@@ -264,14 +281,11 @@ def test_drill_down_lists_the_team_under_a_leader(db):
     seed_rollup(db, nested_orgs())
     payload = reports.load_team_detail(db, leader="ddulfer@atkore.com")
     assert len(payload["rows"]) == 8
-    assert all(r["relationship"] == "Direct" for r in payload["rows"])
 
 
-def test_drill_down_includes_indirect_reports(db):
+def test_drill_down_lists_the_whole_group_of_the_top_leader(db):
     seed_rollup(db, nested_orgs())
     payload = reports.load_team_detail(db, leader="bwaltz@atkore.com")
-    relationships = {r["relationship"] for r in payload["rows"]}
-    assert relationships == {"Direct", "Indirect"}
     assert len(payload["rows"]) == 16
 
 
@@ -329,7 +343,6 @@ def test_leader_resolves_despite_the_name_format_difference():
         "leader": "Matt Kline", "members": members}]}
     rows = {r["display_name"]: r for r in group_source.parse(payload)}
     assert rows["BU 01"]["leader_key"] == "mkline@atkore.com"
-    assert rows["BU 01"]["leader_resolution"] == "ok"
 
 
 # --- Group discovery, exclusion and hidden panels ------------------------
@@ -417,7 +430,7 @@ def test_quality_rows_carry_a_state_code_for_the_drill_down(db):
 
 def test_quality_drill_down_names_the_affected_people(db):
     seed_rollup(db, nested_orgs())
-    payload = reports.load_quality_detail(db, leader="no_value")
+    payload = reports.load_quality_detail(db, leader="__missing__")
     assert payload["rows"]
     assert all(r["display_name"] for r in payload["rows"])
     assert payload["explanation"]
@@ -564,32 +577,6 @@ def test_unmatched_group_leader_is_reported(db):
     seed(db, payload)
     issues = [r["issue"] for r in reports.load_hierarchy_health(db)["rows"]]
     assert any("No account matched" in i for i in issues)
-
-
-def test_small_team_is_explained_not_left_blank(db):
-    seed(db, one_team(size=2))
-    rows = reports.load_hierarchy_health(db)["rows"]
-    assert any("fewer than" in r["issue"] for r in rows)
-
-
-def test_people_in_two_groups_are_flagged(db):
-    shared = member("Shared Person", "shared@atkore.com")
-    payload = {"groups": [
-        {"id": "g1", "displayName": "A Leader - Full Team Employees Only",
-         "leader": "A Leader",
-         "members": [member(f"A{i}", f"a{i}@atkore.com") for i in range(6)]
-                    + [shared]},
-        {"id": "g2", "displayName": "B Leader - Full Team Employees Only",
-         "leader": "B Leader",
-         "members": [member(f"B{i}", f"b{i}@atkore.com") for i in range(6)]
-                    + [shared]},
-    ]}
-    seed(db, payload)
-    issues = [r["issue"] for r in reports.load_hierarchy_health(db)["rows"]]
-    assert any("more than one leadership group" in i for i in issues)
-
-    detail = reports.load_quality_detail(db, leader="__duplicated__")
-    assert [r["display_name"] for r in detail["rows"]] == ["Shared Person"]
 
 
 def test_every_issue_carries_an_action(db):

@@ -103,7 +103,9 @@ def test_exports_produce_valid_files(populated, fmt, magic):
     definition = next(d for d in reports.DEFINITIONS if d.key == "adoption_trend")
     payload = engine.render(definition, Role.VIEWER)
     content, filename, mimetype = export(payload, fmt)
-    assert content[:6].lstrip(b"\xef\xbb\xbf").startswith(magic)
+    # Strip the UTF-8 BOM that CSV carries for Excel BEFORE looking at the
+    # first bytes; slicing first leaves only part of the magic string.
+    assert content.removeprefix(b"\xef\xbb\xbf").startswith(magic)
     assert filename.endswith(f".{fmt}")
     assert len(content) > 100
 
