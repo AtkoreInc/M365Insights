@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, dev]
   pull_request:
 
 permissions:
@@ -36,8 +36,5 @@ jobs:
       - name: Tests
         run: python -m pytest -q
 
-      # Reported but not blocking: pinned dependencies currently carry known
-      # vulnerabilities (see HANDOFF.md). Remove continue-on-error once bumped.
       - name: Dependency audit
-        continue-on-error: true
         run: pip-audit -r requirements.txt

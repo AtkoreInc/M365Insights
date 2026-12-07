@@ -17,7 +17,7 @@ overlapping or undoing each other. Humans read it too.
 **Start of a session**
 1. `git fetch origin` and `git status -sb`. Read the newest entries below, then `STATUS.md`.
 2. If the other tool left work **In flight**, finish or hand it back before starting new work.
-3. Work on `master` only. Do not create or check out another branch. If `HEAD` is not `master`, check `master` out before editing.
+3. Work on `dev`. If `HEAD` is not `dev`, check `dev` out (and `git pull`) before editing. Never commit directly to `master`.
 
 **End of a session**
 1. Commit and push. Do not leave uncommitted changes for the other tool.
@@ -31,7 +31,9 @@ overlapping or undoing each other. Humans read it too.
 - Do not put the database under an iVistaar-managed folder (lost history on 2026-11-04). `DATABASE_PATH` stays absolute.
 - Do not enable `DEMO_MODE` off a developer machine.
 - Say plainly what was **not** run or verified. Do not write "tests pass" unless they were run.
-- Both tools commit on `master` and push to `origin/master`. Do not open feature branches or pull requests.
+- Both tools commit on `dev` and push to `origin/dev`. `master` changes only through a pull request `dev` -> `master`.
+- **Merge gate** (all must hold before merging): (1) CI green on the PR (ruff, pytest, pip-audit); (2) `/code-review` run from a fresh session with no unresolved findings; (3) a deploy has been verified on a non-production target (see below) and the result recorded in the PR; (4) the owner approves. Neither tool merges without all four.
+- Deploy verification: build and start the app the way iVistaar does (Waitress, `/apps/<slug>/` prefix, absolute `DATABASE_PATH`), check `/healthz` or the home page and one report. Tools cannot reach the production server; say plainly if this step was not run.
 - Do not deploy to production without the owner's say-so.
 - Line endings: Windows checkout converts LF to CRLF; the warnings are harmless.
 
@@ -44,6 +46,14 @@ overlapping or undoing each other. Humans read it too.
 ---
 
 ## Log (newest first)
+
+### 2026-12-07 - Claude Code - dependency bump and move to a `dev` branch
+- **Branch:** `dev` (new, from `master` at `45a7f11`). Not merged.
+- **Workflow change (owner request):** work happens on `dev`; `master` only via PR after the merge gate (see Rules). Updated this file, `CLAUDE.md`, `.cursor/rules/handoff.mdc`. CI now also runs on pushes to `dev`.
+- **Deps:** Flask 3.0.3 -> 3.1.3, requests 2.32.3 -> 2.34.2, python-dotenv 1.0.1 -> 1.2.4, msal 1.31.0 -> 1.39.0 (pulls cryptography 50.x). `pip-audit`: no known vulnerabilities. The audit step in CI is now blocking.
+- **Verified locally (fresh venv, Python 3.12):** 188 passed, ruff gating rules clean.
+- **Not verified:** `/code-review` of this branch, a deploy on a Windows Server with the new pins (cryptography 50 wheels on the target's Python 3.11/3.12), first CI run.
+- **Next:** open PR `dev` -> `master`, run review, verify deploy, then merge on owner approval. Still open from the review: CSRF/security headers, export formula guard, PDF escaping, forwarded-header trust, SQLite WAL, repo visibility.
 
 ### 2026-12-07 — Claude Code (Sonnet 5.5)
 - **Branch:** `master`. Tests only; no application code changed.
