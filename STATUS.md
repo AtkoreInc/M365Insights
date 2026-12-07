@@ -4,7 +4,7 @@ Updated 2026-12-02. The running log is `PROGRESS.md`. Decisions are `docs/adr/` 
 
 ## Now
 
-- Branch `master` on `github.com/AtkoreInc/M365Insights`. Both Cursor and Claude Code work here only. Teams Voice landed in `d00965f`; the handoff docs are `8ebec88`. No side branch.
+- Repo `github.com/AtkoreInc/M365Insights`. Both Cursor and Claude Code work on branch `dev`, never directly on `master`; `master` changes only through a pull request that meets the merge gate in `HANDOFF.md` (CI green, `/code-review`, verified deploy, owner approval). Open PR: dev -> master (dependency bump). Teams Voice landed in `d00965f`; the handoff docs are `8ebec88`. 
 - Working copy: `C:\Cursor Projects\m365-insights-portal`. `C:\M365 Insights` is not on this machine.
 - Build **v29**. Open access, no sign-in; visitors are Analyst (ADR-0007). Collection is a separate app-only Graph identity, still on a client secret.
 - Graph application permissions: `Reports.Read.All`, `User.Read.All`, `Group.Read.All`, `Organization.Read.All`, `CallRecords.Read.All` (last one granted 2026-11-05).

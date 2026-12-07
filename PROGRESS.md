@@ -12,7 +12,7 @@ Running record of work, decisions and builds. Newest entries first.
 
 | | |
 |---|---|
-| **Latest build** | v29, on `master` as `d00965f` (2026-12-02). Not deployed. |
+| **Latest build** | v29, on `master` as `d00965f` (2026-12-02). Not deployed. Work continues on `dev`; `master` only via a gated PR (see `HANDOFF.md`). |
 | **Portal access** | Open access, no sign-in (ADR-0007) |
 | **Role granted to visitors** | `ANALYST` |
 | **Collection identity** | App-only, client secret (cert migration outstanding — ADR-0004) |

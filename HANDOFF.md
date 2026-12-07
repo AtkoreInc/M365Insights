@@ -50,6 +50,7 @@ overlapping or undoing each other. Humans read it too.
 ### 2026-12-07 - Claude Code - dependency bump and move to a `dev` branch
 - **Branch:** `dev` (new, from `master` at `45a7f11`). Not merged.
 - **Workflow change (owner request):** work happens on `dev`; `master` only via PR after the merge gate (see Rules). Updated this file, `CLAUDE.md`, `.cursor/rules/handoff.mdc`. CI now also runs on pushes to `dev`.
+- **Follow-up from review:** transitive dependencies are now pinned in `requirements.txt` (cryptography 50.0.2, PyJWT 2.15.1, urllib3 2.8.0, Werkzeug 3.1.9 and others); all resolve as prebuilt Windows wheels on Python 3.12 (3.11 not checked). `STATUS.md` and `PROGRESS.md` updated to the `dev` workflow. Deploy method unchanged: iVistaar runs the app as its own Waitress process; no deploy scripts or config were touched.
 - **Deps:** Flask 3.0.3 -> 3.1.3, requests 2.32.3 -> 2.34.2, python-dotenv 1.0.1 -> 1.2.4, msal 1.31.0 -> 1.39.0 (pulls cryptography 50.x). `pip-audit`: no known vulnerabilities. The audit step in CI is now blocking.
 - **Verified locally (fresh venv, Python 3.12):** 188 passed, ruff gating rules clean.
 - **Not verified:** `/code-review` of this branch, a deploy on a Windows Server with the new pins (cryptography 50 wheels on the target's Python 3.11/3.12), first CI run.
