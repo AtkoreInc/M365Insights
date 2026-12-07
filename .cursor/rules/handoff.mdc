@@ -6,5 +6,5 @@ This project is worked on by Cursor and Claude Code at different times.
 
 - At the start of every session, read `HANDOFF.md` (newest log entry and the protocol), then `STATUS.md`. Run `git fetch` and `git status -sb`.
 - At the end of every session, commit and push, then add an entry at the top of the log in `HANDOFF.md` and update `STATUS.md` if state changed.
-- Work on `master` only. Do not create or check out another branch. Commit and push to `origin/master`.
+- Work on `dev`, never directly on `master`. Commit and push to `origin/dev`. `master` changes only through a pull request from `dev` that meets the merge gate in `HANDOFF.md`.
 - Follow the rules in `HANDOFF.md`: never commit `.env`, the repo is public, state what was not verified, no production deploy without the owner.
